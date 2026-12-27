@@ -77,9 +77,17 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Confirm an id to release the planned versions, or continue that run after an interruption.
           #|
-          #|Run only when the owner asks. Skip completed repositories. Before tagging, a changed checkout or origin voids the plan. Plan again. After tagging, the tag object and repository identity must still match. Later commits can land while the workflow runs. A local publisher still needs its clean, approved checkout. On the precise version commit, run `greenlight run ./gate.sh` unless this plan records a pass. On a red gate, undo this plan’s local version commit only if it is still the clean, unpushed tip. Otherwise inspect the reported commit and preserve local changes before planning again. Build before pushing. The first machine to create the tag on origin owns the release. Neither push is forced.
+          #|Run only when the owner asks. Completed repositories are skipped. A changed checkout or origin before tagging voids the plan. Plan again.
           #|
-          #|Wait for the tap workflow or the repository's publisher. A runner shortage gets at most {const:wait} seconds per attempt and one retry. A source build or archive keeps the tag safe while the tap retries. Cleanup can only delete this run’s exact unpublished tag object. Once a job starts, allow {const:execution} seconds for execution. At that limit, report the run and keep its tag. An executing run is never cancelled. `RELEASE_WAIT_LIMIT`, `RELEASE_EXECUTION_LIMIT` and `RELEASE_POLL` can shorten the queue wait, execution wait and poll interval in seconds. A lost reply is checked against the runs. If no new run appears, the result shows the exact `gh workflow run` command. Only use it after confirming the request never started and nothing was published. Resume the same id to adopt the new run. A public version stays. Fix it in a later version.
+          #|`sendoff` runs `greenlight run ./gate.sh` on the version commit unless the plan records a pass on it. A red gate undoes the version commit only at a clean, unpushed tip. Otherwise inspect the reported commit and preserve local changes before planning again.
+          #|
+          #|The build precedes the push. The first machine to create the tag on origin owns the release. Neither push is forced. After tagging, the repository identity and tag object must still match. Later commits can land while the workflow runs. A local publisher needs the clean, approved checkout.
+          #|
+          #|If no runner is available, wait up to {const:wait} seconds per attempt and try once more. A source build or archive protects the tag while the tap retries. Cleanup can delete only the exact unpublished tag this run created. A public version stays. Fix it in a later version.
+          #|
+          #|Once a job starts, allow {const:execution} seconds for execution. At that limit, report the run and keep its tag. An executing run is never cancelled. `RELEASE_WAIT_LIMIT`, `RELEASE_EXECUTION_LIMIT` and `RELEASE_POLL` can shorten the queue wait, execution wait and poll interval in seconds.
+          #|
+          #|If a dispatch reply is lost, `sendoff` looks for the run. If none appears, the result shows the exact `gh workflow run` command. Only use it after confirming the request never started and nothing was published. Resume the same id to adopt the new run.
           #|
           #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install through Homebrew. For an existing installation, run `brew update` before `brew upgrade`. Check `--version` on this machine before releasing dependents. A failure blocks those dependents. The rest continue. Progress goes to stderr.
           #|
@@ -103,7 +111,7 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Read one plan's saved progress, by default the most recent plan.
           #|
-          #|No network or release. Each repository has its version, state (`planned`, `running`, `done`, `failed`, `blocked`, `void` or `refused`), last step, reason and run id. `cursor` follows the change log. An unknown id is refused. Only `run` refreshes remote facts.
+          #|No network or release. Each repository has its version, state (`planned`, `running`, `done`, `failed`, `blocked`, `void` or `refused`), last step, reason, run id and any `warning` after publication. `cursor` follows the change log. An unknown id is refused. Only `run` refreshes remote facts.
           #|
           #|`{"id":"…","cursor":"2","repositories":[{"repo":"parser","version":"2.0.0","state":"running","step":"gate","reason":"","run":""}]}`
         ),
