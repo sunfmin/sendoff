@@ -1,0 +1,106 @@
+{
+  "tree": "d66d6038b68878fd47528681a267d5c08867419c+d1fba762150c532c",
+  "picker": "claude-code:19169a2d:claude-opus-5-6",
+  "author": "codex:ringmaster-56:gpt-6.3-astra",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "driver/github.mbt:64:12: replace missing && ran.stdout_text().is_empty() with false in read_gh [m-00de23fa9a759e42]",
+        "why": "an empty answer from gh is taken as nothing public",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/github.mbt:227:19: replace e.config.publish == \"self\" with false in check_public_version [m-7a8331299a6ad00b]",
+        "why": "a self publisher's public source release goes unseen",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/github.mbt:238:8: replace @release.newer(candidate, latest) with false in check_public_version [m-d4f34b0e606e28e6]",
+        "why": "a public version above the formula is not seen, so it is offered again",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/github.mbt:245:6: replace @release.newer(latest, e.previous) with false in check_public_version [m-4514eb773a37e4b9]",
+        "why": "a public version without a tag on origin is no longer refused: the bug itself",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/github.mbt:249:8: replace !released && latest != version && latest != source with false in check_public_version [m-75b8bda74efb8c24]",
+        "why": "a bare tap tag is told as a public version, with a command that tags an unknown commit",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/github.mbt:250:10: replace tagged && latest == e.target with false in check_public_version [m-7f071be23ebd139b]",
+        "why": "the owning plan cannot resume when its own tap tag exists without a release",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/github.mbt:257:8: replace tagged with false in check_public_version [m-704c0b63207094c0]",
+        "why": "after the tag push, a version public meanwhile is answered with the wrong remedy",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/github.mbt:261:18: replace commit is None with false in check_public_version [m-fe740ec74b1f0c24]",
+        "why": "an unknown source commit is told as a command ready to run",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/github.mbt:301:20: replace before_tag with false in Job::publication [m-56990fddf8a3c0c1]",
+        "why": "the recheck just before the tag push is lost",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/prepare.mbt:106:6: replace p.commit == \"\" || p.commit == e.head || p.attempts != 0 with false in Job::recover_stamp [m-77f7cd78951f1b31]",
+        "why": "a stamp is undone after a push was attempted, or where none was made",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/prepare.mbt:109:6: replace p.tag_object == \"\" && p.step != \"rollback\" with true in Job::recover_stamp [m-06e6fd5bc52212a5]",
+        "why": "a stamp is undone after an uncertain push of its tag",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/prepare.mbt:109:6: replace p.tag_object == \"\" && p.step != \"rollback\" with false in Job::recover_stamp [m-84184d66541dd862]",
+        "why": "a refusal before the push leaves the version commit behind, so the next plan refuses",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/prepare.mbt:149:6: replace !tagged && tree.head != self.progress().commit with false in Job::perform [m-bd585652464cb300]",
+        "why": "the recheck before the version commit is lost",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "release/github.mbt:59:19: replace source with false in Entry::latest_version [m-f1da4ee8822b3fe6]",
+        "why": "a draft or a tag of the source repository is misread",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "release/origin.mbt:75:39: replace && with || in newer [m-d04702ced2975992]",
+        "why": "an invalid version counts as newer",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "release/formula.mbt:109:44: replace && with || in protects [m-5552a4f15ed41c1e]",
+        "why": "a malformed formula no longer protects a public version",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      }
+    ]
+  },
+  "added_lines": 260
+}
