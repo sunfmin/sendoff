@@ -178,7 +178,16 @@ elif args[0] == "api":
         assert "Accept: application/vnd.github.raw" in args
         if "formula" not in data:
             missing()
-        print(data["formula"])
+        formula = data["formula"]
+        if mode == "wrongformula":
+            formula = formula.replace('version "1.9.10"', 'version "1.9.9"')
+        elif mode == "wrongurl":
+            formula = formula.replace("github.com", "other.invalid")
+        elif mode == "archive":
+            import hashlib
+            import re
+            formula = re.sub(r'[a-f0-9]{64}', hashlib.sha256(b"no files").hexdigest(), formula)
+        print(formula)
     elif "/releases/tags/" in path:
         if mode == "unknown" and data["runs"]:
             print("private output", file=sys.stderr)

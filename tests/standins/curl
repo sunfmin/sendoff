@@ -8,7 +8,12 @@ if "--invalid-argument" in sys.argv:
 source = Path(os.environ["TEST_WORLD"]) / (Path.cwd().name + ".tar.gz")
 assert sys.argv[-1].startswith(("https://github.com/tools/homebrew-tap/releases/download/",
                                f"https://github.com/tools/{Path.cwd().name}/releases/download/"))
-Path(sys.argv[sys.argv.index("-o") + 1]).write_bytes(source.read_bytes())
+mode = os.getenv("MODE")
+if mode == "download":
+    print("private output", file=sys.stderr)
+    sys.exit(22)
+body = b"no files" if mode in ("archive", "digest") else source.read_bytes()
+Path(sys.argv[sys.argv.index("-o") + 1]).write_bytes(body)
 
 if os.getenv("STOP_AT") == "download":
     os.execv(str(Path(os.environ["HOME"]) / "pause"), ["pause", "download"])

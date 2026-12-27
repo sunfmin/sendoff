@@ -98,11 +98,6 @@ async fn Job::perform(self : Job) -> Unit {
     self.publish(work)
     self.verify(work)
     self.install()
-    self.record({
-      ..self.progress(),
-      state: "done",
-      step: "installed",
-      reason: "",
-    })
+    self.complete()
   })
 }

@@ -141,3 +141,18 @@ async test "two machines reach the push together and only the owner of the annot
 async test "the pre-push and receive-pack checks preserve a replacement even during cleanup" {
   scenario("swap")
 }
+
+///|
+async test "a completed row reads live facts again and repairs this installation without republishing" {
+  scenario("refresh")
+}
+
+///|
+async test "a release failure blocks only its dependents until the new local command answers with its version" {
+  scenario("batch")
+}
+
+///|
+async test "bad formula, archive, architecture, signature, download and brew failures never roll back a release" {
+  scenario("verify")
+}

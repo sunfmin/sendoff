@@ -108,3 +108,36 @@ async fn Job::install(self : Job) -> Unit {
   self.step("checking --version")
   self.local_version()
 }
+
+///|
+fn Job::complete(self : Job) -> Unit raise {
+  self.record({
+    ..self.progress(),
+    state: "done",
+    step: "installed",
+    reason: "",
+    runner: false,
+  })
+}
+
+///|
+/// Confirmation rechecked the exact tag and branch. Before relying on a
+/// successful row again, read the tap and this machine too. Reinstall a
+/// missing command without revisiting publication or editing public notes.
+async fn Job::refresh(self : Job) -> Unit {
+  let e = self.entry
+  self.say("checking the published version and local installation")
+  let seen = self.publication()
+  if @release.archives(seen.formula, e) is Err(why) {
+    raise Problem(why)
+  }
+  if self.installed().contains(e.target) {
+    self.local_version()
+  } else {
+    @scratch.with_dir("install", async fn(work) {
+      self.verify(work)
+      self.install()
+    })
+  }
+  self.complete()
+}

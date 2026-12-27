@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 [ "$1" = -archs ] && [ -f "$2" ] || exit 1
+case "${MODE:-}:$2" in thin:*/signed-*) echo arm64; exit 0 ;; esac
 case "$2" in
 */signed-arm64) echo arm64 ;;
 */signed-x86_64) echo x86_64 ;;

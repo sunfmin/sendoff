@@ -115,6 +115,7 @@ async fn Job::publish(self : Job, work : String) -> Unit {
     (
       !facts.formula ||
       seen.tap.active ||
+      p.step is ("workflow" | "cancelling") ||
       (
         p.attempts > 0 &&
         p.run == "" &&
@@ -125,6 +126,7 @@ async fn Job::publish(self : Job, work : String) -> Unit {
   }
   if e.config.publish == "tap" &&
     self.progress().attempts > 0 &&
+    self.progress().step is ("workflow" | "notes" | "cancelling") &&
     self.progress().run != "" {
     let body = self.release_body(source=false)
     guard body is Some(body) else {

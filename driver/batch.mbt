@@ -150,12 +150,14 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
   let ready = FixedArray::make(jobs.length(), false)
   let unavailable = FixedArray::make(jobs.length(), false)
   for job in jobs {
-    if job.progress().state is ("refused" | "done") ||
-      job.progress().step == "retired" {
+    if job.progress().state == "refused" || job.progress().step == "retired" {
       continue
     }
     try job.validate() |> ignore catch {
       Moved(why) => {
+        if job.progress().state == "done" {
+          job.record({ ..job.progress(), state: "void", reason: why, })
+        }
         void_plan(jobs, why)
         return report()
       }
@@ -174,16 +176,16 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     if p.state == "refused" || p.step == "retired" || unavailable[i] {
       continue
     }
-    if p.state == "done" {
-      ready[i] = true
-      continue
-    }
-    if job.entry.blocker(entries, ready) is Some(name) {
+    if p.step != "installed" && job.entry.blocker(entries, ready) is Some(name) {
       job.record({ ..p, state: "blocked", reason: "waiting for \{name}", })
       continue
     }
     try {
-      job.perform()
+      if p.step == "installed" {
+        job.refresh()
+      } else {
+        job.perform()
+      }
       ready[i] = job.progress().state == "done"
     } catch {
       Moved(why) => {

@@ -694,5 +694,79 @@ done
     assert len(calls(["gh", "workflow", "run"])) == 1
 
 
+def refresh():
+    programs()
+    path = checkout("tool")
+    plan_id = cli("plan", "tool")["id"]
+    initial = cli("run", plan_id)
+    oid = git(remote(path), "rev-parse", "v1.9.10")
+    (HOME / "installed/tool").unlink()
+    (BIN / "tool").unlink()
+    reads = len(calls(["gh", "run", "list"]))
+    assert cli("run", plan_id)["ok"]
+    assert (HOME / "installed/tool").read_text() == "1.9.10"
+    assert len(calls(["gh", "run", "list"])) > reads
+    executable(BIN / "tool", "echo tool 0.1.0")
+    row = cli("run", plan_id, code=1)["repositories"][0]
+    assert "--version" in row["reason"], row
+    executable(BIN / "tool", "echo tool 1.9.10")
+    assert cli("run", plan_id)["repositories"] == initial["repositories"]
+    assert len(calls(["gh", "workflow", "run"])) == len(calls(["gh", "release", "edit"])) == 1
+    assert git(remote(path), "rev-parse", "v1.9.10") == oid
+    steps = (HOME / "steps").read_text()
+    assert steps.count("gate tool") == 1 and steps.count("brew install tool") == 2, steps
+
+
+def batch():
+    programs()
+    editor = checkout("editor", 'needs = ["parser"]\n')
+    checkout("parser")
+    other = checkout("other")
+    (HOME / "installed").mkdir()
+    (HOME / "installed/parser").write_text("1.9.9")
+    ENV["RED"] = "parser"
+    plan = cli("plan", "editor", "parser", "other")
+    result = cli("run", plan["id"], code=1)
+    rows = {r["repo"]: r for r in result["repositories"]}
+    assert rows["other"]["state"] == "done" and tagged(other), rows
+    assert rows["parser"]["state"] == "failed" and "gate" in rows["parser"]["reason"]
+    assert rows["editor"]["state"] == "blocked" and "parser" in rows["editor"]["reason"]
+    assert not tagged(editor) and "gate editor" not in (HOME / "steps").read_text()
+    del ENV["RED"]
+    ENV["WRONG_COMMAND"] = "parser"
+    failed = cli("run", plan["id"], code=1)
+    assert "--version" in str(failed) and "blocked" in str(failed)
+    assert not tagged(editor) and "gate editor" not in (HOME / "steps").read_text()
+    del ENV["WRONG_COMMAND"]
+    resumed = cli("run", plan["id"])
+    assert all(row["state"] == "done" for row in resumed["repositories"])
+    assert tagged(editor) and len(calls(["gh", "workflow", "run"])) == 3
+    steps = (HOME / "steps").read_text()
+    assert steps.count("gate other") == 1 and steps.count("brew upgrade parser") == 1
+    assert steps.index("brew upgrade parser") < steps.index("brew --prefix parser") < steps.index("gate editor")
+    assert len(calls(["gh", "release", "edit"])) == 3
+
+
+def verify():
+    programs()
+    path = checkout("tool")
+    plan_id = cli("plan", "tool")["id"]
+    for mode, hint in [("wrongformula", "version"), ("wrongurl", "outside"),
+                       ("download", "download"), ("digest", "SHA-256"),
+                       ("archive", "contain"), ("thin", "lipo"), ("adhoc", "Developer ID"),
+                       ("team", "team"), ("unsigned", "signature"), ("brew", "brew install")]:
+        ENV["MODE"] = mode
+        failed = cli("run", plan_id, code=1)
+        row = failed["repositories"][0]
+        assert hint in row["reason"] and tagged(path), (mode, row)
+        assert "private output" not in str(failed)
+        assert not (HOME / "installed/tool").exists()
+    ENV["MODE"] = "success"
+    assert cli("run", plan_id)["ok"]
+    assert len(calls(["gh", "workflow", "run"])) == len(calls(["gh", "release", "edit"])) == 1
+    assert not calls(["gh", "release", "delete"])
+    assert (HOME / "steps").read_text().count("brew install tool") == 2
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

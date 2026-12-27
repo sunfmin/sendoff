@@ -23,12 +23,17 @@ elif action == "--prefix":
     print(home)
 elif action in ("install", "upgrade"):
     assert installed.exists() == (action == "upgrade")
+    if os.getenv("MODE") == "brew":
+        print("private output", file=sys.stderr)
+        sys.exit(1)
     publication = json.loads((Path(os.environ["TEST_WORLD"]) / (name + ".json")).read_text())
     version = publication["version"]
     installed.parent.mkdir(exist_ok=True)
     installed.write_text(version)
     exe.write_text('#!/bin/sh\nif [ "${STOP_AT:-}" = version-check ]; then '
-                   '"$TEST_WORLD/pause" version-check; fi\n' + f"echo {name} {version}\n")
+                   '"$TEST_WORLD/pause" version-check; fi\n'
+                   'if [ "${WRONG_COMMAND:-}" = "' + name + '" ]; then echo stale; exit 0; fi\n'
+                   + f"echo {name} {version}\n")
     exe.chmod(0o755)
     if os.getenv("STOP_AT") == "install":
         os.execv(str(home / "pause"), ["pause", "install"])

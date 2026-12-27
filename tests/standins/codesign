@@ -3,12 +3,13 @@ set -eu
 case $1 in
 --verify)
     test "$2" = --strict && test -f "$3" || exit 1
+    test "${MODE:-}" != unsigned || exit 1
     echo "verified ${3##*/signed-}" >> "$HOME/steps"
     ;;
 -dv)
     test "$2" = --verbose=4 && test -f "$3"
-    echo 'Authority=Developer ID Application: Fixture' >&2
-    echo 'TeamIdentifier=EXAMPLE123' >&2
+    if [ "${MODE:-}" != adhoc ]; then echo 'Authority=Developer ID Application: Fixture' >&2; fi
+    if [ "${MODE:-}" != team ]; then echo 'TeamIdentifier=EXAMPLE123' >&2; fi
     ;;
 *) exit 1 ;;
 esac
