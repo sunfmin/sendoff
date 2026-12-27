@@ -1,0 +1,10 @@
+{
+  "tree": "76e5f6171e3dc1146c6c68faa60aac566feca20b+d1fba762150c532c",
+  "lines": 0,
+  "serves": "the first version of sendoff: plan and confirm by id, the gate on the released commit, the tag on origin as the lock, the tap's run watched and retried for want of a runner, resume after an interruption, install and verify in dependency order",
+  "considered": "The random tag object that is the lock, the version commit made through an index of its own, separate archives per architecture, origin URL checks, order with cycle reporting: each is used and holds a decision of the owner",
+  "reviewer": "claude-code:ad3c26080ef690478:claude-opus-5-6",
+  "author": "codex:ringmaster-54:gpt-6.3-astra",
+  "cut": "The temporary pre-push hook, the Drift enum, a second search for the first unready need, annotations fetched to print a URL, states recovery cannot reach, a limit clamped three times, an unused FromJson; and seven bugs named",
+  "answer": "All cut and all bugs fixed with a test each, in e54410b..76e5f61: 3291 lines became 3128 with the fixes in"
+}
