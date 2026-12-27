@@ -433,7 +433,7 @@ def runner():
     assert row["run"] == "9000000002" and "runner" in row["reason"], row
     assert len(calls(["gh", "workflow", "run"])) == 2
     assert not calls(["gh", "run", "cancel"])
-    assert [a for a in calls(["gh", "api"]) if "annotations" in a[2]]
+    assert not any("annotations" in a[2] for a in calls(["gh", "api"]))
     assert not cli("run", plan_id, code=75)["changed"]
     assert len(calls(["gh", "workflow", "run"])) == 2
     recovered, row, _ = trial("ready", "retry", 0)

@@ -194,8 +194,6 @@ elif args[0] == "api":
         if mode == "retry":
             fail_read("jobs")
         print(json.dumps({"jobs": jobs(), "total_count": len(jobs())}))
-    elif "/check-runs/" in path and "/annotations" in path:
-        print(json.dumps([dict(annotation_level="failure", message="private output")]))
     elif "/contents/Formula/" in path:
         assert path == f"repos/{tap}/contents/Formula/{name}.rb"
         assert "Accept: application/vnd.github.raw" in args

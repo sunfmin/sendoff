@@ -26,48 +26,16 @@ async fn Job::view_run(self : Job, id : String) -> Workflow {
 }
 
 ///|
-/// A missing runner has no log. Report where to find the annotation and
-/// its level without copying arbitrary build output to the store.
-async fn Job::annotations(
-  self : Job,
-  slug : String,
-  ids : Array[String],
-) -> Unit {
-  for id in ids {
-    let url = "repos/\{slug}/check-runs/\{id}/annotations"
-    let ran = invoke(self.dir, "gh", [
-      "api", url, "--jq", "[.[] | {annotation_level}]",
-    ])
-    if ran.exit_code != 0 {
-      continue
-    }
-    guard (@json.parse(ran.stdout_text()) catch { _ => continue })
-      is Array(items) else {
-      continue
-    }
-    for item in items {
-      if item is { "annotation_level": String(level), .. } &&
-        level is ("failure" | "warning" | "notice") {
-        self.say("job \{id}: \{level} annotation, see gh api \{url}")
-        break
-      }
-    }
-  }
-}
-
-///|
-async fn Job::jobs(self : Job, slug : String, id : String) -> @policy.Jobs? {
+async fn Job::jobs(self : Job, id : String) -> @policy.Jobs? {
   let text = self.read_gh([
     "api",
-    "repos/\{slug}/actions/runs/\{id}/jobs?per_page=100",
+    "repos/\{self.entry.tap()}/actions/runs/\{id}/jobs?per_page=100",
     "--jq",
-    "{total_count,jobs:[.jobs[]|{id,runner_id,conclusion,steps:(.steps|if type == \"array\" then map({}) else null end)}]}",
+    "{total_count,jobs:[.jobs[]|{runner_id,conclusion,steps:(.steps|if type == \"array\" then map({}) else null end)}]}",
   ]) catch {
     _ => return None
   }
-  guard @release.jobs(text) is Some((jobs, ids)) else { return None }
-  self.annotations(slug, ids)
-  Some(jobs)
+  @release.jobs(text)
 }
 
 ///|
@@ -113,7 +81,6 @@ async fn Job::source_failure(self : Job) -> String? {
   if source.failed &&
     @release.after(source.newest, self.progress().source_before) {
     let id = source.newest
-    self.jobs(e.slug(), id) |> ignore
     return Some(
       "source build failed at https://github.com/\{e.slug()}/actions/runs/\{id}, inspect gh run view \{id} -R \{e.slug()} --log-failed",
     )
@@ -142,7 +109,7 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
       }
       let shortage = if p.step == "cancelling" {
         p.runner
-      } else if source is None && self.jobs(tap, id) is Some(jobs) {
+      } else if source is None && self.jobs(id) is Some(jobs) {
         jobs.timeout(
           second=p.attempts == 2,
           waiting=status is ("queued" | "in_progress"),
@@ -173,7 +140,7 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
           self.say("warning: \{warning}")
           return None
         }
-        let jobs = self.jobs(tap, id)
+        let jobs = self.jobs(id)
         if source is Some(why) {
           return Some((why, false))
         }

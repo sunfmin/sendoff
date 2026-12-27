@@ -25,15 +25,14 @@ test "only an entire job list separates a missing runner from a job that failed"
     #| {"id":30000000003,"conclusion":"cancelled","runner_id":1,"steps":[{}]},
     #| {"id":30000000004,"conclusion":"failure","runner_id":0,"steps":[{}]},
     #| {"id":30000000005,"conclusion":null,"runner_id":3,"steps":[]}]}
-  let (jobs, ids) = @release.jobs(response).unwrap()
+  let jobs = @release.jobs(response).unwrap()
   assert_true(jobs.unstarted && jobs.running && jobs.red && jobs.cancelled)
-  assert_eq(ids, ["30000000001", "30000000004"])
   assert_true(@release.jobs("{}") is None)
   assert_true(@release.jobs("{\"jobs\": [],\"total_count\":1}") is None)
   assert_true(@release.jobs("{\"jobs\": [],\"total_count\":0}") is None)
   let skipped =
     #|{"total_count":1,"jobs":[{"id":45,"conclusion":"skipped","runner_id":0,"steps":[]}]}
-  assert_false(@release.jobs(skipped).unwrap().0.unstarted)
+  assert_false(@release.jobs(skipped).unwrap().unstarted)
 }
 
 ///|
@@ -59,7 +58,7 @@ test "missing job fields and unfinished conclusions do not prove a release faile
   assert_true(@release.runs(incomplete, "cli v1.2.3") is None)
   let zero =
     #|{"total_count":1,"jobs":[{"id":86,"conclusion":"failure","runner_id":0,"steps":[]}]}
-  let jobs = @release.jobs(zero).unwrap().0
+  let jobs = @release.jobs(zero).unwrap()
   assert_true(jobs.unstarted && !jobs.red)
   assert_true(@release.jobs(zero.replace_all(old="[]", new="null")) is None)
   assert_true(
