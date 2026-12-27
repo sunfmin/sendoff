@@ -91,3 +91,18 @@ async test "only queued or in-progress unstarted jobs indicate runner starvation
 async test "a lost dispatch reply and transient reads never select the previous run or issue a second request" {
   scenario("observe")
 }
+
+///|
+async test "even a red run preserves a public version, an active source run and uncertain visibility" {
+  scenario("protect")
+}
+
+///|
+async test "a failed source archive stops the waiting tap and identifies the upstream run" {
+  scenario("source_failure")
+}
+
+///|
+async test "a public version or a tag held by another release is never claimed even at the same commit" {
+  scenario("preexisting")
+}

@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """The release workflow seen through gh. No GitHub access or login."""
-import hashlib
-import io
 import json
 import os
 from pathlib import Path
 import sys
-import tarfile
 
 args = sys.argv[1:]
 if args == ["repo", "view", "--invalid-argument"]:
@@ -60,6 +57,9 @@ def jobs():
 
 
 def publish(tag):
+    import hashlib
+    import io
+    import tarfile
     version = tag[1:]
     archive = home / (name + ".tar.gz")
     body = f"#!/bin/sh\necho {name} {version}\n".encode()
@@ -84,7 +84,13 @@ elif args[:2] == ["run", "list"]:
     assert "--json" in args and "-R" in args
     if "--branch" in args:
         assert args[args.index("-R") + 1] == f"tools/{name}"
-        print("[]")
+        archive_runs = []
+        if mode in ("sourcebuild", "ongoing") and data["runs"]:
+            archive_runs.append(dict(databaseId=10000000010,
+                                     displayTitle="release " + args[args.index("--branch") + 1],
+                                     status="completed" if mode == "sourcebuild" else "queued",
+                                     conclusion="failure" if mode == "sourcebuild" else ""))
+        print(json.dumps(archive_runs))
     else:
         assert args[args.index("-R") + 1] == tap
         assert args[args.index("--workflow") + 1] == "release.yml"
@@ -121,7 +127,15 @@ elif args[:2] == ["run", "view"]:
     if run["status"] != "completed":
         if mode == "flaky":
             fail_read("view")
-        if (mode in ("starved", "mixed", "code", "skipped", "unreadable", "cancelled")
+        if mode in ("published", "formula", "source", "unknown", "ongoing", "oldgreen"):
+            run.update(status="completed", conclusion="failure")
+            if mode == "published":
+                data.update(tag="v1.9.10", body="Partial publication")
+            if mode == "formula":
+                data["formula"] = 'version "1.9.10"\n'
+            if mode == "oldgreen":
+                data["runs"].insert(0, dict(run, databaseId=8000000000, conclusion="success"))
+        elif (mode in ("starved", "mixed", "code", "skipped", "unreadable", "cancelled")
                 or (mode in ("afterlost", "retry") and len(data["runs"]) == 1)):
             outcome = "cancelled" if mode == "cancelled" else "failure"
             run.update(status="completed", conclusion=outcome)
@@ -129,7 +143,7 @@ elif args[:2] == ["run", "view"]:
             run["status"] = "in_progress"
         elif mode in ("pending", "approval"):
             run["status"] = "waiting" if mode == "approval" else "pending"
-        elif mode not in ("queued", "cancelerror"):
+        elif mode not in ("queued", "cancelerror", "sourcebuild"):
             run.update(status="completed", conclusion="success")
             publish(run["displayTitle"].split()[1])
         save()
@@ -152,6 +166,12 @@ elif args[0] == "api":
             missing()
         print(data["formula"])
     elif "/releases/tags/" in path:
+        if mode == "unknown" and data["runs"]:
+            print("private output", file=sys.stderr)
+            sys.exit(1)
+        if mode == "source" and data["runs"] and path.startswith(f"repos/tools/{name}/"):
+            print(json.dumps({"draft": False, "body": "Archive", "assets": ["command"]}))
+            sys.exit(0)
         if not data.get("tag") or path != f'repos/{tap}/releases/tags/{name}-{data["tag"]}':
             missing()
         print(json.dumps({"draft": False, "body": data["body"], "assets": ["archive"]}))

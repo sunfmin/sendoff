@@ -46,7 +46,7 @@ ROOT = HOME / "Developments"
 def programs():
     import shutil
     for name in ("git", "sh", "cat", "tar", "shasum", "mkdir", "chmod", "python3"):
-        (BIN / name).symlink_to(shutil.which(name))
+        (BIN / name).symlink_to(sys.executable if name == "python3" else shutil.which(name))
     for tool in TOOLS.iterdir():
         if tool.is_file():
             (BIN / tool.name).symlink_to(tool)
@@ -385,6 +385,55 @@ def observe():
     assert cli("run", plan_id, code=1)["repositories"][0]["run"] == ""
     assert len(calls(["gh", "workflow", "run"])) == 2
     assert "private output" not in str(cli("db", "export"))
+
+
+def protect():
+    programs()
+    for mode in ("published", "formula", "source", "unknown", "ongoing", "oldgreen"):
+        path, row, _ = trial(mode, mode)
+        assert tagged(path), (mode, row)
+        assert len(published(mode)["runs"]) == (2 if mode == "oldgreen" else 1)
+        assert row["state"] == "failed", row
+        assert "private output" not in str(row)
+        assert git(remote(path), "rev-parse", "v1.9.10^{}") == git(path, "rev-parse", "HEAD")
+    assert not calls(["gh", "release", "delete"]) and not calls(["gh", "release", "edit"])
+    assert "brew" not in (HOME / "steps").read_text()
+
+
+def source_failure():
+    programs()
+    path, row, _ = trial("sourcebuild", "sourcebuild", RELEASE_WAIT_LIMIT="20")
+    assert not tagged(path), row
+    assert "tools/sourcebuild/actions/runs/10000000010" in row["reason"], row
+    assert len(calls(["gh", "run", "cancel"])) == 1
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    assert len(calls(["gh", "run", "view"])) == 2
+
+
+def preexisting():
+    programs()
+    path = checkout("contest")
+    saved = cli("plan", "contest")
+    git(path, "tag", "-a", "v1.9.10", "-m", "Elsewhere")
+    sync(path)
+    oid = git(remote(path), "rev-parse", "refs/tags/v1.9.10")
+    row = cli("run", saved["id"], code=1)["repositories"][0]
+    assert row["state"] == "void" and git(path, "rev-parse", "HEAD") in row["reason"]
+    assert git(remote(path), "rev-parse", "refs/tags/v1.9.10") == oid
+    assert not (HOME / "steps").exists()
+    for name, data in [
+        ("published", {"tag": "v1.9.10", "body": "A public version", "runs": []}),
+        ("newer", {"formula": 'version "1.10.0"\n', "runs": []}),
+        ("malformed", {"formula": "missing version", "runs": []}),
+        ("busy", {"runs": [{"databaseId": 7, "displayTitle": "busy v1.9.10",
+                            "status": "in_progress", "conclusion": ""}]})]:
+        (HOME / (name + ".json")).write_text(json.dumps(data))
+        path = checkout(name)
+        saved = cli("plan", name)
+        refused = cli("run", saved["id"], code=1)["repositories"][0]
+        assert not tagged(path) and "public" in refused["reason"], refused
+        assert published(name) == data
+    assert not calls(["gh", "workflow", "run"])
 
 
 if __name__ == "__main__":
