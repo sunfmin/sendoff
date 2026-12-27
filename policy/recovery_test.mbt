@@ -41,3 +41,20 @@ test "one runner retry excludes red jobs, cancellations and pending approvals" {
   assert_false(@policy.retry(1, shortage=true, safe=false))
   assert_false(@policy.retry(1, shortage=false, safe=true))
 }
+
+///|
+test "time lost on the first run excuses a running second job only with no red or cancelled peers" {
+  let running : @policy.Jobs = {
+    unstarted: false,
+    red: false,
+    cancelled: false,
+    running: true,
+  }
+  assert_true(running.timeout(second=true, waiting=true))
+  assert_false(running.timeout(second=false, waiting=true))
+  assert_false(running.timeout(second=true, waiting=false))
+  assert_false({ ..running, red: true, }.timeout(second=true, waiting=true))
+  assert_false(
+    { ..running, cancelled: true, }.timeout(second=true, waiting=true),
+  )
+}

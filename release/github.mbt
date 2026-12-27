@@ -93,3 +93,55 @@ fn decimal(text : String) -> Bool {
   }
   !text.is_empty()
 }
+
+///|
+/// Never diagnose a runner shortage from a partial jobs page. One of the
+/// missing jobs could have run and failed. Keep only ids for diagnostics.
+pub fn jobs(text : String) -> (@policy.Jobs, Array[String])? {
+  guard (@json.parse(text, preserve_number_repr=true) catch {
+      _ => return None
+    })
+    is { "total_count": Number(count, ..), "jobs": Array(list), .. } &&
+    list.length() > 0 &&
+    count == list.length().to_double() else {
+    return None
+  }
+  let mut unstarted = false
+  let mut red = false
+  let mut cancelled = false
+  let mut running = false
+  let ids = []
+  for row in list {
+    guard row
+      is {
+        "id": Number(_, repr=Some(id)),
+        "conclusion": result,
+        "runner_id": runner,
+        "steps": Array(steps),
+        ..
+      } &&
+      decimal(id) &&
+      runner is (Null | Number(_)) else {
+      return None
+    }
+    if result is String("skipped") {
+      continue
+    }
+    if (runner is Null || runner == Json::number(0.0)) && steps.is_empty() {
+      unstarted = true
+      ids.push(id)
+    } else {
+      match result {
+        Null | String("") => running = true
+        String("success") => ()
+        String("cancelled") => cancelled = true
+        String(_) => {
+          red = true
+          ids.push(id)
+        }
+        _ => return None
+      }
+    }
+  }
+  Some(({ unstarted, red, cancelled, running, }, ids))
+}

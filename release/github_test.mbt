@@ -15,3 +15,23 @@ test "only an exact workflow title counts, across unsorted 64 bit ids" {
   assert_false(@release.after(runs.newest, "10000000000"))
   assert_eq(@release.runs("{}", "test"), None)
 }
+
+///|
+test "only an entire job list separates a missing runner from a job that failed" {
+  let response =
+    #|{"total_count":5,"jobs":[
+    #| {"id":30000000001,"conclusion":"failure","runner_id":null,"steps":[]},
+    #| {"id":30000000002,"conclusion":"skipped","runner_id":null,"steps":[]},
+    #| {"id":30000000003,"conclusion":"cancelled","runner_id":1,"steps":[{}]},
+    #| {"id":30000000004,"conclusion":"failure","runner_id":0,"steps":[{}]},
+    #| {"id":30000000005,"conclusion":null,"runner_id":3,"steps":[]}]}
+  let (jobs, ids) = @release.jobs(response).unwrap()
+  assert_true(jobs.unstarted && jobs.running && jobs.red && jobs.cancelled)
+  assert_eq(ids, ["30000000001", "30000000004"])
+  assert_true(@release.jobs("{}") is None)
+  assert_true(@release.jobs("{\"jobs\": [],\"total_count\":1}") is None)
+  assert_true(@release.jobs("{\"jobs\": [],\"total_count\":0}") is None)
+  let skipped =
+    #|{"total_count":1,"jobs":[{"id":45,"conclusion":"skipped","runner_id":0,"steps":[]}]}
+  assert_false(@release.jobs(skipped).unwrap().0.unstarted)
+}

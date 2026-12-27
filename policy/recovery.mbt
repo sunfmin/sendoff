@@ -138,3 +138,33 @@ pub fn retry(
 } {
   attempts == 1 && shortage && safe
 }
+
+///|
+/// The second attempt exists only because the first lacked a runner. At
+/// its deadline distinguish a still busy job from a red or cancelled one.
+pub fn Jobs::timeout(
+  self : Jobs,
+  second~ : Bool,
+  waiting~ : Bool,
+) -> Bool where {
+  proof_ensure: result => {
+    result ==
+    (
+      waiting &&
+      !self.red &&
+      !self.cancelled &&
+      (
+        (self.unstarted && !self.running) ||
+        (second && (self.running || self.unstarted))
+      )
+    )
+  },
+} {
+  waiting &&
+  !self.red &&
+  !self.cancelled &&
+  (
+    (self.unstarted && !self.running) ||
+    (second && (self.running || self.unstarted))
+  )
+}
