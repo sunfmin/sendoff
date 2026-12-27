@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+
+action, formula = sys.argv[1], sys.argv[-1]
+if formula == "--invalid-argument":
+    sys.exit(1)
+name = formula.split("/")[-1]
+assert formula == "tools/tap/" + name
+home = Path(os.environ["HOME"])
+installed = home / "installed" / name
+exe = home / "bin" / name
+with (home / "steps").open("a") as log:
+    print("brew", action, name, file=log)
+if action == "list":
+    assert sys.argv[2] == "--versions"
+    if not installed.is_file():
+        sys.exit(1)
+    print(name, installed.read_text())
+elif action == "--prefix":
+    print(home)
+elif action in ("install", "upgrade"):
+    assert installed.exists() == (action == "upgrade")
+    publication = json.loads((Path(os.environ["TEST_WORLD"]) / (name + ".json")).read_text())
+    version = publication["version"]
+    installed.parent.mkdir(exist_ok=True)
+    installed.write_text(version)
+    exe.write_text(f"#!/bin/sh\necho {name} {version}\n")
+    exe.chmod(0o755)
+else:
+    sys.exit(2)

@@ -51,7 +51,8 @@ def programs():
         if tool.is_file():
             (BIN / tool.name).symlink_to(tool)
     assert ENV["GIT_ALLOW_PROTOCOL"] == "file"
-    ENV.update(TEST_WORLD=str(HOME), GIT_AUTHOR_NAME="Fixture",
+    ENV.update(TEST_WORLD=str(HOME), RELEASE_POLL="0", RELEASE_WAIT_LIMIT="3",
+               GIT_AUTHOR_NAME="Fixture",
                GIT_COMMITTER_NAME="Fixture", GIT_AUTHOR_EMAIL="ci@example.invalid",
                GIT_COMMITTER_EMAIL="ci@example.invalid")
 
@@ -278,6 +279,40 @@ def gate():
     assert git(remote(path), "rev-parse", "HEAD") == before
     assert git(remote(path), "tag", "--list") == "v1.9.9"
     assert "workflow" not in (HOME / "calls").read_text()
+
+
+def published(name):
+    return json.loads((HOME / (name + ".json")).read_text())
+
+
+def calls(prefix):
+    return [a for a in map(json.loads, (HOME / "calls").read_text().splitlines())
+            if a[:len(prefix)] == prefix]
+
+
+def publish():
+    programs()
+    path = checkout("alpha", titles=("Tidy output", "Fix tabs"))
+    saved = cli("plan", "alpha")
+    result = cli("run", saved["id"])
+    assert result["ok"] and result["changed"], result
+    row = result["repositories"][0]
+    assert row["state"] == "done" and row["run"] == "9000000001", row
+    assert published("alpha")["body"] == "Tidy output\nFix tabs"
+    oid = git(remote(path), "rev-parse", "refs/tags/v1.9.10")
+    head = git(path, "rev-parse", "HEAD")
+    assert git(remote(path), "rev-parse", "v1.9.10^{}") == head
+    assert git(remote(path), "cat-file", "-t", oid) == "tag"
+    assert git(path, "tag", "--list") == "v1.9.9"
+    assert (HOME / "installed/alpha").read_text() == "1.9.10"
+    assert (HOME / "steps").read_text().startswith("gate alpha " + head + "\nbuild alpha v1.9.10\n")
+    assert not cli("run", saved["id"])["changed"]
+    assert cli("status")["repositories"] == result["repositories"]
+    assert git(remote(path), "rev-parse", "refs/tags/v1.9.10") == oid
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    assert len(calls(["gh", "release", "edit"])) == 1
+    assert (HOME / "steps").read_text().count("brew install alpha") == 1
+    assert not calls(["gh", "release", "delete"])
 
 
 if __name__ == "__main__":

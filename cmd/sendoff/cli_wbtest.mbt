@@ -66,3 +66,8 @@ async test "a moved checkout voids confirmation before any gate or push" {
 async test "a failing gate is on the exact version commit and prevents every push" {
   scenario("gate")
 }
+
+///|
+async test "tag once, publish the approved notes, verify the tap, install and skip on rerun" {
+  scenario("publish")
+}

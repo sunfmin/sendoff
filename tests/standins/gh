@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """The release workflow seen through gh. No GitHub access or login."""
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import sys
+import tarfile
 
 args = sys.argv[1:]
 if args == ["repo", "view", "--invalid-argument"]:
@@ -12,11 +15,87 @@ home = Path(os.environ["TEST_WORLD"])
 with (home / "calls").open("a") as log:
     print(json.dumps(["gh", *args]), file=log)
 
+name = Path.cwd().name
+state = home / (name + ".json")
+data = json.loads(state.read_text()) if state.exists() else {"runs": []}
+mode = os.getenv("MODE", "success")
+tap = "tools/homebrew-tap"
+
+
+def save():
+    state.write_text(json.dumps(data))
+
+
+def missing():
+    print('{"message":"Not Found"}')
+    print("gh: Not Found (HTTP 404)", file=sys.stderr)
+    sys.exit(1)
+
+
+def publish(tag):
+    version = tag[1:]
+    archive = home / (name + ".tar.gz")
+    body = f"#!/bin/sh\necho {name} {version}\n".encode()
+    with tarfile.open(archive, "w:gz") as out:
+        entry = tarfile.TarInfo(name)
+        entry.mode, entry.size = 0o755, len(body)
+        out.addfile(entry, io.BytesIO(body))
+    checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+    url = f"https://github.com/{tap}/releases/download/{name}-{tag}/{name}-{version}-macos-universal.tar.gz"
+    data.update(tag=tag, body="Default notes", version=version,
+                formula=f'class Tool < Formula\n  version "{version}"\n'
+                        f'  url "{url}"\n  sha256 "{checksum}"\nend\n')
+    save()
+
+
 if args[:2] == ["repo", "view"]:
-    name = Path.cwd().name
     assert args[2:] == ["--json", "nameWithOwner,isPrivate,defaultBranchRef"]
     print(json.dumps(dict(nameWithOwner="tools/" + name,
                           isPrivate=name in os.environ.get("PRIVATE", "").split(),
                           defaultBranchRef={"name": os.getenv("DEFAULT", "main")})))
+elif args[:2] == ["run", "list"]:
+    assert "--json" in args and "-R" in args
+    if "--branch" in args:
+        assert args[args.index("-R") + 1] == f"tools/{name}"
+        print("[]")
+    else:
+        assert args[args.index("-R") + 1] == tap
+        assert args[args.index("--workflow") + 1] == "release.yml"
+        assert args[args.index("--event") + 1] == "workflow_dispatch"
+        other = dict(databaseId=99999999998, displayTitle="no match",
+                     status="completed", conclusion="success")
+        print(json.dumps([other, *data["runs"]]))
+elif args[:3] == ["workflow", "run", "release.yml"]:
+    assert args[3:7] == ["-R", tap, "-f", "repo=" + name]
+    tag = args[8].split("=")[1]
+    run = dict(databaseId=9000000001 + len(data["runs"]),
+               displayTitle=name + " " + tag, status="queued", conclusion="")
+    data["runs"].append(run)
+    save()
+elif args[:2] == ["run", "view"]:
+    assert args[2] == str(data["runs"][-1]["databaseId"])
+    run = data["runs"][-1]
+    if run["status"] != "completed":
+        run.update(status="completed", conclusion="success")
+        publish(run["displayTitle"].split()[1])
+    print(json.dumps(run))
+elif args[0] == "api":
+    path = args[1]
+    if "/contents/Formula/" in path:
+        assert path == f"repos/{tap}/contents/Formula/{name}.rb"
+        assert "Accept: application/vnd.github.raw" in args
+        if "formula" not in data:
+            missing()
+        print(data["formula"])
+    elif "/releases/tags/" in path:
+        if not data.get("tag") or path != f'repos/{tap}/releases/tags/{name}-{data["tag"]}':
+            missing()
+        print(json.dumps({"draft": False, "body": data["body"], "assets": ["archive"]}))
+    else:
+        sys.exit(2)
+elif args[:2] == ["release", "edit"]:
+    assert args[2:6] == [name + "-" + data["tag"], "-R", tap, "--notes-file"]
+    data["body"] = Path(args[6]).read_text()
+    save()
 else:
     sys.exit(2)

@@ -53,6 +53,39 @@ name = "refuse-invalid-invocation"
 fault = "bad-option"
 args = ["run", "--invalid-argument"]
 
+[[standin]]
+name = "brew"
+run = ["tests/standins/brew"]
+real = ["brew"]
+faults = ["bad-option"]
+
+[[standin.case]]
+name = "unknown-list-option"
+fault = "bad-option"
+args = ["list", "--invalid-argument"]
+
+[[standin]]
+name = "codesign"
+run = ["tests/standins/codesign"]
+real = ["codesign"]
+faults = ["missing"]
+
+[[standin.case]]
+name = "missing-signed-command"
+fault = "missing"
+args = ["--verify", "--strict", "absent"]
+
+[[standin]]
+name = "curl"
+run = ["tests/standins/curl"]
+real = ["curl"]
+faults = ["bad-option"]
+
+[[standin.case]]
+name = "reject-invalid-option-without-a-url"
+fault = "bad-option"
+args = ["--invalid-argument"]
+
 [[promise]]
 name = "cli-only"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:5"

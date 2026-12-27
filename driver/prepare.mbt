@@ -84,10 +84,21 @@ async fn Job::perform(self : Job) -> Unit {
     self.validate() |> ignore
     self.record({ ..self.progress(), passed: commit, })
   }
-  self.step("build")
   @scratch.with_dir("build", async fn(work) {
-    build(self.dir, e.repo, e.config, e.target, "\{work}/out")
-    self.validate() |> ignore
-    raise Problem("publication is unavailable")
+    let p = self.progress()
+    if p.tag_object == "" || (p.attempts == 0 && e.config.publish == "self") {
+      self.step("build")
+      build(self.dir, e.repo, e.config, e.target, "\{work}/out")
+    }
+    self.claim(work)
+    self.publish(work)
+    self.verify(work)
+    self.install()
+    self.record({
+      ..self.progress(),
+      state: "done",
+      step: "installed",
+      reason: "",
+    })
   })
 }
