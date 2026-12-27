@@ -982,5 +982,27 @@ def publishing():
     assert not calls(["gh", "release", "delete"])
 
 
+def target_origin():
+    programs()
+    ENV["GH_REPO"] = "unrelated/owned"
+    checkout("owned")
+    saved = cli("plan", "owned")
+    dump = str(cli("db", "export"))
+    assert saved["order"] == ["owned"] and "unrelated" not in dump, dump[:500]
+    del ENV["GH_REPO"]
+    for owner in ("tools", "elsewhere"):
+        path = checkout(owner)
+        # Git rewrites this local alias to our bare directory. Neither
+        # direction has a network transport, including on a failed test.
+        alias = "standin:" + owner + "/"
+        git(path, "config", f"url.{HOME}/.insteadOf", alias)
+        git(path, "remote", "set-url", "origin", alias + path.name + ".git")
+        assert git(path, "remote", "get-url", "--push", "origin") == str(remote(path))
+    plan = cli("plan", "tools", "elsewhere")
+    assert plan["order"] == ["tools"], plan
+    assert "origin" in plan["repositories"][1]["reason"]
+    assert not calls(["gh", "workflow", "run"])
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

@@ -88,7 +88,7 @@ def publish(tag):
 
 if args[:2] == ["repo", "view"]:
     assert args[2:] == ["--json", "nameWithOwner,isPrivate,defaultBranchRef"]
-    print(json.dumps(dict(nameWithOwner="tools/" + name,
+    print(json.dumps(dict(nameWithOwner=os.getenv("GH_REPO") or "tools/" + name,
                           isPrivate=name in os.environ.get("PRIVATE", "").split(),
                           defaultBranchRef={"name": os.getenv("DEFAULT", "main")})))
 elif args[:2] == ["run", "list"]:

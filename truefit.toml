@@ -144,7 +144,7 @@ check = ["test a private plan cannot put commit titles in notes or the store"]
 name = "default-branch"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:3"
 says = "Only a commit on origin's default branch is released."
-check = ["test plan names each refusal, the conflicting commit and the cycle without writing to origin","test a moved checkout voids confirmation before any gate or push","test a private publisher gets its build and version only, both signed Mac archives are checked"]
+check = ["test a default gh repository cannot redirect a plan and a different owner is refused","test plan names each refusal, the conflicting commit and the cycle without writing to origin","test a moved checkout voids confirmation before any gate or push","test a private publisher gets its build and version only, both signed Mac archives are checked"]
 
 [[promise]]
 name = "two-ref-push"

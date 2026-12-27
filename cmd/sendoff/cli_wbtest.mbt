@@ -211,3 +211,8 @@ async test "store errors and malformed cursors keep the database runtime's exit 
 async test "a restarted publisher waits for a delayed formula without repeating a public upload" {
   scenario("publishing")
 }
+
+///|
+async test "a default gh repository cannot redirect a plan and a different owner is refused" {
+  scenario("target_origin")
+}

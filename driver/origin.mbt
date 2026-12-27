@@ -95,7 +95,28 @@ async fn checkout(root : String, repo : String) -> Checkout {
     name == repo &&
     @release.name_ok(owner.to_owned()) &&
     default_branch == remote.branch else {
-    raise Problem("gh repository or default branch disagrees with origin")
+    raise Moved(
+      "\{repo}: gh repository or default branch disagrees with origin",
+    )
+  }
+  // gh may have resolved an upstream fork with the same short name.
+  // Match the owner/name inside Git and discard the response. A remote
+  // URL, including any credentials in it, never enters the plan or logs.
+  let expected = slug.replace_all(old=".", new="\\.")
+  let matches = invoke(
+    dir,
+    "git",
+    [
+      "config",
+      "--name-only",
+      "--get-regexp",
+      "^remote\\.origin\\.url$",
+      "(^|[/:])\{expected}(\\.git)?/?$|^(/|file:///|\\.\\.?/)",
+    ],
+    stdout=Discard,
+  )
+  guard matches.exit_code == 0 else {
+    raise Moved("\{repo}: gh resolved a different repository than origin")
   }
   {
     dir,
@@ -218,7 +239,7 @@ async fn plan(root : String?, names : Array[String]) -> @release.Plan {
     }
     seen.push(name)
     let entry = inspect_entry(root, name, version) catch {
-      Problem(why) => @release.refused(name, why)
+      Problem(why) | Moved(why) => @release.refused(name, why)
       _ =>
         @release.refused(
           name, "cannot read the checkout, origin or its release contract",

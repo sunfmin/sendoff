@@ -15,6 +15,12 @@ async fn invoke(
   stdout~ : @process.ProcessOutput = Collect,
   stderr~ : @process.ProcessOutput = Discard,
 ) -> @process.ProcessResult {
+  if command == "gh" {
+    // gh must resolve this checkout, even when the caller has a default.
+    env["GH_REPO"] = ""
+    env["GH_PROMPT_DISABLED"] = "1"
+    env["GH_DEBUG"] = ""
+  }
   @process.run(
     command,
     args,
