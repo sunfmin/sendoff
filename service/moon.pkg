@@ -1,0 +1,11 @@
+// tide-cli skeleton 58, 511faa5e45c52ebd: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// The effect package: `handle` reads the world, asks the core what to do,
+// and does it.
+// The store's driver, SQLite's C amalgamation or Postgres's sockets, is
+// native only.
+supported_targets = "+native"
+
+import {
+  "sendoff/core",
+  "sendoff/db",
+}
