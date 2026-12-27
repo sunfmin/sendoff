@@ -1,4 +1,4 @@
-// tide-cli skeleton 58, 004273534509825f: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 59, 004273534509825f: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 pub impl ToJson for Finding with fn to_json(self) {

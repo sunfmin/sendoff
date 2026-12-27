@@ -1,4 +1,4 @@
-// tide-cli skeleton 58, 777867207d22e4da: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 59, 777867207d22e4da: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// Answers every command: the one function the binary carries a `Request` to.
