@@ -6,6 +6,7 @@ pub(all) struct Progress {
   state : String
   step : String
   reason : String
+  warning : String?
   commit : String
   passed : String
   tag_object : String
@@ -27,6 +28,7 @@ pub fn Entry::initial(self : Entry) -> Progress {
     },
     step: "plan",
     reason: self.reason,
+    warning: None,
     commit: "",
     passed: "",
     tag_object: "",
@@ -56,7 +58,7 @@ pub fn Batch::report(
 ) -> Answer {
   let entries = self.plan.repositories
   let rows = self.progress.mapi((i, p) => {
-    let row : Json = {
+    let row : Map[String, Json] = {
       "repo": Json::string(entries[i].repo),
       "version": Json::string(entries[i].target),
       "state": Json::string(p.state),
@@ -64,7 +66,10 @@ pub fn Batch::report(
       "reason": Json::string(p.reason),
       "run": Json::string(p.run),
     }
-    row
+    if p.warning is Some(warning) {
+      row["warning"] = Json::string(warning)
+    }
+    Json::object(row)
   })
   let fields : Map[String, Json] = {
     "id": Json::string(self.id),

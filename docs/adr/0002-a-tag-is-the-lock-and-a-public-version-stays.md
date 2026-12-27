@@ -7,3 +7,4 @@
 - When GitHub gives no runner, it waits 30 minutes at most, tries once more, then stops and says it was the runner and not the code.
 - What happened is read again from origin, the tap and the workflow's runs. The store holds plans and progress, so an interrupted batch goes on, and a version that is out is skipped.
 - An active, successful or published source build protects its tag. The tap can still retry once for a missing runner if its own run ended without publication and no other tap run is active.
+- A failed tap workflow with a public release and a matching formula is a warning. Verification and installation still have to pass.

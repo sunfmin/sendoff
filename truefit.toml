@@ -272,3 +272,9 @@ name = "source-and-tap"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:9"
 says = "An active, successful or published source build protects its tag. The tap can still retry once for a missing runner if its own run ended without publication and no other tap run is active."
 check = ["test a source run or archive protects its tag without spending the tap runner retry","test even a red run preserves a public version, an active source run and uncertain visibility"]
+
+[[promise]]
+name = "post-publication-warning"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:10"
+says = "A failed tap workflow with a public release and a matching formula is a warning. Verification and installation still have to pass."
+check = ["test a red mirror after publication warns and still verifies and installs the approved version","test even a red run preserves a public version, an active source run and uncertain visibility","test bad formula, archive, architecture, signature, download and brew failures never roll back a release"]

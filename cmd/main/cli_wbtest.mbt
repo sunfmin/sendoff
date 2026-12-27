@@ -221,3 +221,8 @@ async test "a default gh repository cannot redirect a plan and a different owner
 async test "a source run or archive protects its tag without spending the tap runner retry" {
   scenario("source_retry")
 }
+
+///|
+async test "a red mirror after publication warns and still verifies and installs the approved version" {
+  scenario("mirror")
+}

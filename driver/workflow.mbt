@@ -166,6 +166,13 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
       Finished("cancelled") if self.progress().step == "cancelling" =>
         return Some((self.progress().reason, self.progress().runner))
       Finished(conclusion) => {
+        if @release.formula_matches(self.formula(), self.entry.target) &&
+          self.release_body(source=false) is Some(_) {
+          let warning = "tap run \{id} ended with \{conclusion} after publication, check the atomgit mirror with \{inspect}"
+          self.record({ ..self.progress(), warning: Some(warning), })
+          self.say("warning: \{warning}")
+          return None
+        }
         let jobs = self.jobs(tap, id)
         if source is Some(why) {
           return Some((why, false))

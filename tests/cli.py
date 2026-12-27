@@ -1020,5 +1020,19 @@ def source_retry():
     assert len(calls(["gh", "workflow", "run"])) == 8
 
 
+def mirror():
+    programs()
+    path, row, plan_id = trial("tool", "mirror", 0)
+    assert tagged(path) and row["state"] == "done", row
+    assert "mirror" in row["warning"] and row["run"] in row["warning"], row
+    assert cli("status", plan_id)["repositories"] == [row]
+    assert not cli("run", plan_id)["changed"]
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    steps = (HOME / "steps").read_text()
+    assert steps.index("verified") < steps.index("brew install tool"), steps
+    assert (HOME / "installed/tool").read_text() == "1.9.10"
+    assert published("tool")["body"] == "Improve help"
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

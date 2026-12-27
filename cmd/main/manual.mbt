@@ -81,7 +81,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install or upgrade through Homebrew on this machine and check `--version` before releasing dependents. A failure blocks those dependents. The rest continue. Progress goes to stderr.
           #|
-          #|The result lists each repository's version, state, step, reason and workflow run id when known. `ok` is false if any failed, was refused or was blocked. A release is irreversible.
+          #|The result lists each repository's version, state, step, reason and workflow run id when known. A failed mirror after publication adds a `warning` once the release and matching formula are visible. Verification and installation must still pass. `ok` is false if any failed, was refused or was blocked. A release is irreversible.
           #|
           #|`{"id":"…","changed":true,"ok":true,"undo":null,"irreversible":"…","repositories":[{"repo":"parser","version":"2.0.0","state":"done","step":"installed","reason":"","run":"42"}]}`
         ),
