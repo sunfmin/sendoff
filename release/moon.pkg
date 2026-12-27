@@ -1,0 +1,6 @@
+import {
+  "sendoff/policy",
+  "moonbitlang/core/json",
+}
+
+proof_enabled = true
