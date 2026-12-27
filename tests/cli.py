@@ -367,14 +367,19 @@ def gate():
     row = answer["repositories"][0]
     assert row["state"] == "failed" and "gate" in row["reason"], row
     assert "private gate output" not in str(answer) + str(cli("db", "export"))
-    head = git(path, "rev-parse", "HEAD")
-    assert head != before and git(path, "rev-parse", "HEAD^") == before
-    assert git(path, "show", "HEAD:VERSION") == "1.9.10"
+    head = (HOME / "steps").read_text().strip().split()[-1]
+    assert head != before and git(path, "rev-parse", head + "^") == before
+    assert git(path, "show", head + ":VERSION") == "1.9.10"
+    assert git(path, "rev-parse", "HEAD") == before, row
     assert git(path, "status", "--porcelain") == ""
-    assert (HOME / "steps").read_text().strip() == "gate alpha " + head
+    assert (path / "VERSION").read_text() == "1.9.9\n"
     assert git(remote(path), "rev-parse", "HEAD") == before
     assert git(remote(path), "tag", "--list") == "v1.9.9"
     assert "workflow" not in (HOME / "calls").read_text()
+    assert cli("plan", "alpha")["order"] == ["alpha"]
+    del ENV["RED"]
+    assert cli("run", saved["id"])["ok"]
+    assert git(remote(path), "rev-parse", "HEAD") == head
 
 
 def published(name):
@@ -1105,6 +1110,53 @@ def dispatch_adoption():
     assert result["ok"] and result["repositories"][0]["run"] == "9000000001"
     assert len(calls(["gh", "workflow", "run"])) == 2 and len(published("native")["runs"]) == 1
     assert (HOME / "steps").read_text().count("gate native") == 1
+
+
+def preserve_red():
+    programs()
+    for name in ("dirty", "moved", "pushed", "shared"):
+        path = checkout(name, 'version_file = "VERSION"')
+        (path / "VERSION").write_text("1.9.9\n")
+        git(path, "add", "VERSION")
+        before = commit(path, "Track the stamp")
+        sync(path)
+        ENV.update(RED=name, DURING_GATE=name)
+        plan_id = cli("plan", name)["id"]
+        row = cli("run", plan_id, code=1)["repositories"][0]
+        gated = (HOME / "steps").read_text().split()[-1]
+        assert "git status" in row["reason"] and gated in row["reason"], row
+        assert git(path, "rev-parse", "HEAD^" if name == "moved" else "HEAD") == gated
+        assert git(remote(path), "rev-parse", "HEAD") == (gated if name == "pushed" else before)
+        if name == "shared":
+            assert git(remote(path), "rev-parse", "refs/review/stamp") == gated
+        assert (path / "VERSION").read_text() == "1.9.10\n" + ("work\n" if name == "dirty" else "")
+        assert not tagged(path)
+    assert not calls(["gh", "workflow", "run"])
+
+
+def rollback_restart():
+    programs()
+    pause_points()
+    path = checkout("tool", 'version_file = "VERSION"')
+    (path / "VERSION").write_text("1.9.9\n")
+    git(path, "add", "VERSION")
+    base = commit(path, "Track a version")
+    sync(path)
+    executable(path / ".git/hooks/post-index-change", r'''
+if [ -f "$HOME/steps" ] && [ "$(cat VERSION)" = "1.9.9" ]; then
+    "$TEST_WORLD/pause" rollback
+fi
+''')
+    ENV["RED"] = "tool"
+    plan_id = cli("plan", "tool")["id"]
+    interrupt(plan_id, "rollback", "rollback")
+    head = git(path, "rev-parse", "HEAD")
+    assert git(path, "write-tree") == git(path, "rev-parse", base + "^{tree}")
+    assert git(path, "rev-parse", "HEAD^") == base and not tagged(path)
+    del ENV["RED"]
+    assert cli("run", plan_id)["ok"]
+    assert git(remote(path), "rev-parse", "HEAD") == head
+    assert (HOME / "steps").read_text().count("gate tool " + head) == 2
 
 
 if __name__ == "__main__":

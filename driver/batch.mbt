@@ -147,9 +147,13 @@ async fn Job::validate(self : Job) -> Checkout {
   guard tree.branch == e.branch && remote.branch == e.branch else {
     raise Moved("\{e.repo}: branch changed, expected \{e.branch}")
   }
-  guard !tree.dirty else { raise Moved("\{e.repo}: checkout is dirty") }
+  guard !tree.dirty ||
+    (p.step == "rollback" && tree.head == p.commit && self.at_parent_tree()) else {
+    raise Moved("\{e.repo}: checkout is dirty")
+  }
   let expected = if p.commit == "" { e.head } else { p.commit }
-  guard tree.head == expected || (p.step == "version" && tree.head == e.head) else {
+  guard tree.head == expected ||
+    (p.step is ("version" | "rollback") && tree.head == e.head) else {
     raise Moved("\{e.repo}: HEAD moved from \{expected} to \{tree.head}")
   }
   guard remote.head == e.head || (p.tag_object != "" && remote.head == expected) else {

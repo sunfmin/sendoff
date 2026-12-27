@@ -5,6 +5,12 @@ test "$1" = run && test "$2" = --dir && test "$3" = "$PWD" && test "$4" = ./gate
 echo "gate ${PWD##*/} $(git rev-parse HEAD)" >> "$HOME/steps"
 if [ "${STOP_AT:-}" = gate ]; then "$TEST_WORLD/pause" gate; fi
 if [ "${RED:-}" = "${PWD##*/}" ]; then
+    case "${DURING_GATE:-}" in
+      dirty) echo work >> VERSION ;;
+      moved) git commit -qm 'Later work' --allow-empty ;;
+      pushed) git --git-dir="$TEST_WORLD/${PWD##*/}.git" fetch -q "$PWD" HEAD:refs/heads/main ;;
+      shared) git --git-dir="$TEST_WORLD/${PWD##*/}.git" fetch -q "$PWD" HEAD:refs/review/stamp ;;
+    esac
     echo "private gate output" >&2
     exit 1
 fi

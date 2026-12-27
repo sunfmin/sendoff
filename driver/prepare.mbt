@@ -53,11 +53,59 @@ async fn Job::version_commit(self : Job, work : String) -> String {
 }
 
 ///|
+/// Only the exact staged parent with no other changes can be the
+/// intermediate state of a rollback interrupted after read-tree.
+async fn Job::at_parent_tree(self : Job) -> Bool {
+  let dir = self.dir
+  git(dir, ["diff", "--cached", "--name-only", self.entry.head, "--"]) == "" &&
+  git(dir, ["diff", "--name-only", "--"]) == "" &&
+  git(dir, ["ls-files", "--others", "--exclude-standard"]) == ""
+}
+
+///|
+/// Keep the commit object for a retry. Move only the reviewed branch,
+/// and only if it still points to this attempt's unpushed commit.
+async fn Job::undo_stamp(self : Job) -> Unit {
+  let e = self.entry
+  let p = self.progress()
+  let tree = self.validate()
+  if tree.head == p.commit {
+    let refs = git(self.dir, ["ls-remote", "origin"])
+    guard !refs.split("\n").any(line => line.has_prefix(p.commit + "\t")) else {
+      raise Problem("version commit is on origin")
+    }
+    guard git(self.dir, ["branch", "--show-current"]) == e.branch &&
+      git(self.dir, ["rev-parse", "HEAD"]) == p.commit &&
+      (tree.dirty || git(self.dir, ["status", "--porcelain"]) == "") else {
+      raise Problem("checkout changed during the gate")
+    }
+    self.record({ ..p, step: "rollback", })
+    if !tree.dirty {
+      git(self.dir, ["read-tree", "-u", "-m", p.commit, e.head]) |> ignore
+    }
+    guard self.at_parent_tree() else { raise Problem("version files changed") }
+    git(self.dir, [
+      "update-ref",
+      "-m",
+      "undo failed release stamp",
+      "refs/heads/\{e.branch}",
+      e.head,
+      p.commit,
+    ])
+    |> ignore
+  }
+  self.record({ ..p, step: "version", })
+}
+
+///|
 async fn Job::perform(self : Job) -> Unit {
   let e = self.entry
   if self.progress().step == "retiring" {
     self.retire()
     return
+  }
+  if self.progress().step == "rollback" {
+    self.undo_stamp()
   }
   if self.progress().attempts == 0 && host_tools() is [first, ..] {
     raise Problem("\{first.finding}, \{first.fix}")
@@ -86,6 +134,15 @@ async fn Job::perform(self : Job) -> Unit {
       stdout=Discard,
     )
     guard gate.exit_code == 0 else {
+      if commit != e.head {
+        self.undo_stamp() catch {
+          @db.Failed(why) => raise @db.Failed(why)
+          _ =>
+            raise Problem(
+              "gate failed on \{commit}, unable to undo the version safely. Check git status and git log, save any changes and reconcile \{e.branch} with origin before planning again",
+            )
+        }
+      }
       raise Problem("gate failed on \{commit}, nothing pushed")
     }
     self.validate() |> ignore

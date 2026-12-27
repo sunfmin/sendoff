@@ -296,3 +296,9 @@ name = "manual-dispatch-recovery"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:12"
 says = "An uncertain dispatch keeps the tag. If no run appears, give the exact workflow command. Resuming the same id adopts a matching run started by hand."
 check = ["test an unknown dispatch gives its exact recovery command and adopts the manually started run","test a lost dispatch reply and transient reads never select the previous run or issue a second request"]
+
+[[promise]]
+name = "undo-unpushed-stamp"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:13"
+says = "A red gate takes back its version commit only at a clean, unpushed branch tip. Otherwise it leaves the checkout alone and explains how to recover."
+check = ["test a failing gate is on the exact version commit and prevents every push","test a red gate leaves a dirty tree, a later commit or a published stamp alone with recovery advice","test a kill after staging the previous version can finish rollback and gate the same commit again"]

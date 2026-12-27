@@ -246,3 +246,13 @@ async test "execution has its own wait and neither a running retry nor a late ru
 async test "an unknown dispatch gives its exact recovery command and adopts the manually started run" {
   scenario("dispatch_adoption")
 }
+
+///|
+async test "a red gate leaves a dirty tree, a later commit or a published stamp alone with recovery advice" {
+  scenario("preserve_red")
+}
+
+///|
+async test "a kill after staging the previous version can finish rollback and gate the same commit again" {
+  scenario("rollback_restart")
+}
