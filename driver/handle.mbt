@@ -51,10 +51,12 @@ pub async fn handle(
       Changes(since~) => @service.handle(Changes(since~), db~)
       Status(_) | Run(..) =>
         return @release.refuse(UnknownPlan, "no matching plan")
-      Plan(..) | Check(..) => return @release.refuse(Contract, "no repository")
+      Plan(..) => return @release.refuse(Contract, "no repository")
+      Check(dir~, tag~) => return check(dir.unwrap_or("."), tag)
     }
     @release.answer(ToJson::to_json(answer))
   } catch {
+    Problem(why) => @release.refuse(Contract, why)
     _ => @release.refuse(Unavailable, "could not inspect this host")
   }
 }

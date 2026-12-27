@@ -36,3 +36,8 @@ async fn scenario(name : String) -> Unit {
 async test "the binary reports missing tools and refuses an unconfirmed release" {
   scenario("doctor")
 }
+
+///|
+async test "the gate checks the actual offline build and refuses a broken formula" {
+  scenario("offline")
+}

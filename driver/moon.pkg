@@ -5,6 +5,8 @@ import {
   "sendoff/db",
   "sendoff/release",
   "sendoff/service",
+  "sendoff/scratch",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
 }

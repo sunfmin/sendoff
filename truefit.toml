@@ -19,3 +19,14 @@ tests = "scripts/test-names.sh"
 #
 # [contract]
 # standins = ["<directory>"]
+
+[[standin]]
+name = "lipo"
+run = ["tests/standins/lipo"]
+real = ["lipo"]
+faults = ["missing"]
+
+[[standin.case]]
+name = "missing-executable"
+fault = "missing"
+args = ["-archs", "absent"]
