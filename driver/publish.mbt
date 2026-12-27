@@ -97,6 +97,28 @@ async fn Job::wait_run(self : Job, work : String) -> Unit {
 }
 
 ///|
+async fn Job::await_formula(self : Job) -> Unit {
+  let e = self.entry
+  let start = self.progress().since
+  while true {
+    let formula = self.formula()
+    if @release.formula_matches(formula, e.target) {
+      return
+    }
+    guard !@release.protects(formula, e.target) else {
+      raise Problem("tap formula changed, leaving the published version alone")
+    }
+    let left = remaining(start)
+    guard left > 0 else {
+      raise Problem(
+        "publisher may still be running, keeping tag until the formula appears",
+      )
+    }
+    self.pause("waiting for \{e.formula()} from the publisher", left, 15)
+  }
+}
+
+///|
 async fn Job::publish(self : Job, work : String) -> Unit {
   let e = self.entry
   let p = self.progress()
@@ -111,7 +133,8 @@ async fn Job::publish(self : Job, work : String) -> Unit {
     public_version: seen.protects(e) ||
     (e.config.publish == "self" && seen.source_release),
     formula: @release.formula_matches(seen.formula, e.target),
-    active: seen.tap.active,
+    active: seen.tap.active ||
+    (e.config.publish == "self" && seen.source.active),
     success: seen.tap.success,
     uncertain: false,
     failed: false,
@@ -125,21 +148,19 @@ async fn Job::publish(self : Job, work : String) -> Unit {
     Observe | Verify => ()
     Stop => raise Problem("release stopped")
   }
-  if e.config.publish == "tap" &&
-    (
-      !facts.formula ||
-      seen.tap.active ||
-      p.step is ("workflow" | "cancelling") ||
-      (
-        p.attempts > 0 &&
-        p.run == "" &&
-        @release.after(seen.tap.newest, p.before)
-      )
-    ) {
+  if e.config.publish == "self" {
+    if self.progress().step == "publish" && !facts.formula {
+      self.await_formula()
+    }
+    return
+  }
+  if !facts.formula ||
+    seen.tap.active ||
+    p.step is ("workflow" | "cancelling") ||
+    (p.attempts > 0 && p.run == "" && @release.after(seen.tap.newest, p.before)) {
     self.wait_run(work)
   }
-  if e.config.publish == "tap" &&
-    self.progress().attempts > 0 &&
+  if self.progress().attempts > 0 &&
     self.progress().step is ("workflow" | "notes" | "cancelling") &&
     self.progress().run != "" {
     let body = self.release_body(source=false)

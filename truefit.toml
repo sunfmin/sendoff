@@ -204,7 +204,7 @@ check = ["test elapsed time survives restarts and an override cannot extend a ru
 name = "fresh-evidence"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:8"
 says = "What happened is read again from origin, the tap and the workflow's runs."
-check = ["test a completed row reads live facts again and repairs this installation without republishing","test a lost dispatch reply and transient reads never select the previous run or issue a second request","test even a red run preserves a public version, an active source run and uncertain visibility"]
+check = ["test a restarted publisher waits for a delayed formula without repeating a public upload","test a completed row reads live facts again and repairs this installation without republishing","test a lost dispatch reply and transient reads never select the previous run or issue a second request","test even a red run preserves a public version, an active source run and uncertain visibility"]
 
 [[promise]]
 name = "continue-batch"

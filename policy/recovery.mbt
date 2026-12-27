@@ -71,7 +71,7 @@ pub fn Evidence::next(
         !self.public_version &&
         !self.formula
       Verify => self.formula && !self.active && !self.uncertain
-      Hold => !self.ours || self.public_version
+      Hold => !self.ours || (self.public_version && !issued)
       Observe => self.active || self.uncertain || self.success || issued
       Stop => self.failed
     }
@@ -85,7 +85,7 @@ pub fn Evidence::next(
     Observe
   } else if self.failed {
     Stop
-  } else if !self.ours || self.public_version {
+  } else if !self.ours || (self.public_version && !issued) {
     Hold
   } else if issued {
     Observe

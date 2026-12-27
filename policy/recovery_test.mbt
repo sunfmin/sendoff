@@ -70,3 +70,20 @@ test "elapsed time survives restarts and an override cannot extend a runner dead
   assert_eq(@policy.left(-1, 100), 1700)
   assert_eq(@policy.left(1800, -1), 0)
 }
+
+///|
+test "a visible upload after an interrupted request waits for its formula" {
+  let upload : @policy.Evidence = {
+    ours: true,
+    public_version: true,
+    formula: false,
+    active: false,
+    success: false,
+    uncertain: false,
+    failed: false,
+  }
+  assert_eq(upload.next(issued=true), Observe)
+  assert_eq(upload.next(issued=false), Hold)
+  assert_eq({ ..upload, formula: true, }.next(issued=true), Verify)
+  assert_false(upload.may_remove())
+}

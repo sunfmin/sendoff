@@ -206,3 +206,8 @@ async test "a rejected tag push cannot partly publish the version commit or disp
 async test "store errors and malformed cursors keep the database runtime's exit codes" {
   scenario("store_faults")
 }
+
+///|
+async test "a restarted publisher waits for a delayed formula without repeating a public upload" {
+  scenario("publishing")
+}

@@ -968,5 +968,19 @@ def store_faults():
     assert not (HOME / "steps").exists()
 
 
+def publishing():
+    programs()
+    pause_points()
+    ENV.update(MODE="propagating", PRIVATE="tool", RELEASE_WAIT_LIMIT="30")
+    path = checkout("tool", 'publish = "self"')
+    plan_id = cli("plan", "tool")["id"]
+    interrupt(plan_id, "self", "publish")
+    assert tagged(path) and published("tool")["self"] == "v1.9.10"
+    assert cli("run", plan_id)["ok"]
+    assert len(calls(["gh", "release", "create"])) == 1
+    assert not calls(["gh", "workflow", "run"])
+    assert not calls(["gh", "release", "delete"])
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

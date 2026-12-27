@@ -196,6 +196,11 @@ elif args[0] == "api":
         assert "Accept: application/vnd.github.raw" in args
         if "formula" not in data:
             missing()
+        if mode == "propagating" and data.get("self"):
+            data["propagation"] = data.get("propagation", 0) + 1
+            save()
+            if data["propagation"] <= 2:
+                missing()
         formula = data["formula"]
         if mode == "wrongformula":
             formula = formula.replace('version "1.9.10"', 'version "1.9.9"')
