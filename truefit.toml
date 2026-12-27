@@ -302,3 +302,9 @@ name = "undo-unpushed-stamp"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:13"
 says = "A red gate takes back its version commit only at a clean, unpushed branch tip. Otherwise it leaves the checkout alone and explains how to recover."
 check = ["test a failing gate is on the exact version commit and prevents every push","test a red gate leaves a dirty tree, a later commit or a published stamp alone with recovery advice","test a kill after staging the previous version can finish rollback and gate the same commit again"]
+
+[[promise]]
+name = "refresh-before-upgrade"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:8"
+says = "Refresh the local tap with `brew update` before `brew upgrade`. A failed update stops the upgrade."
+check = ["test refresh a stale local tap before upgrading and leave a failed update resumable","test a release failure blocks only its dependents until the new local command answers with its version"]

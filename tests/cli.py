@@ -1159,5 +1159,21 @@ fi
     assert (HOME / "steps").read_text().count("gate tool " + head) == 2
 
 
+def tap_update():
+    programs()
+    (HOME / "installed").mkdir()
+    (HOME / "installed/tool").write_text("1.9.9")
+    path, row, plan_id = trial("tool", "stale")
+    assert tagged(path) and "brew update" in row["reason"], row
+    assert (HOME / "installed/tool").read_text() == "1.9.9"
+    assert "brew upgrade" not in (HOME / "steps").read_text()
+    del ENV["MODE"]
+    assert cli("run", plan_id)["ok"]
+    steps = (HOME / "steps").read_text()
+    assert "brew update\nbrew upgrade tool\n" in steps and steps.count("brew upgrade") == 1
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    assert (HOME / "installed/tool").read_text() == "1.9.10"
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

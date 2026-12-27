@@ -5,3 +5,4 @@
 - A failure stops the repositories that depend on it. The others go on, and the answer reports all of them.
 - A repository keeps only its `build`. One that signs and publishes by itself keeps `publish` too, and gets its own credentials: `sendoff` handles no signing key.
 - The rest of an old release script is deleted as its repository moves over, so the sequence never has two homes. One repository moves first and is released once for real. The others follow in batches, and `tide-cli`'s template last.
+- Refresh the local tap with `brew update` before `brew upgrade`. A failed update stops the upgrade.

@@ -256,3 +256,8 @@ async test "a red gate leaves a dirty tree, a later commit or a published stamp 
 async test "a kill after staging the previous version can finish rollback and gate the same commit again" {
   scenario("rollback_restart")
 }
+
+///|
+async test "refresh a stale local tap before upgrading and leave a failed update resumable" {
+  scenario("tap_update")
+}
