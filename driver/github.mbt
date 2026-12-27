@@ -159,8 +159,18 @@ async fn Job::publication(self : Job) -> Publication {
 }
 
 ///|
-/// A push can start the source repository's own archive build. It may
-/// publish alongside the tap and protects the tag from cleanup too.
-fn Publication::protects(self : Publication, entry : @release.Entry) -> Bool {
-  self.body is Some(_) || @release.protects(self.formula, entry.target)
+fn Publication::evidence(
+  self : Publication,
+  entry : @release.Entry,
+  ours~ : Bool,
+) -> @policy.Evidence {
+  {
+    ours,
+    public_version: self.body is Some(_) ||
+    @release.protects(self.formula, entry.target),
+    formula: @release.formula_matches(self.formula, entry.target),
+    active: self.tap.active,
+    success: self.tap.success,
+    source: self.source_release || self.source.active || self.source.success,
+  }
 }

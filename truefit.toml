@@ -266,3 +266,9 @@ source = "docs/adr/0003-each-repository-names-what-it-needs.md:7"
 says = "One repository moves first and is released once for real. The others follow in batches, and `tide-cli`'s template last."
 kept = "The owner controls the order of real releases and adoption in other repositories. This suite can exercise the first tool and subsequent batches on file remotes. It cannot authorize or attest to that external rollout."
 kept_forever = true
+
+[[promise]]
+name = "source-and-tap"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:9"
+says = "An active, successful or published source build protects its tag. The tap can still retry once for a missing runner if its own run ended without publication and no other tap run is active."
+check = ["test a source run or archive protects its tag without spending the tap runner retry","test even a red run preserves a public version, an active source run and uncertain visibility"]

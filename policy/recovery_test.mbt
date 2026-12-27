@@ -1,20 +1,23 @@
 ///|
 test "neither an existing tag nor a possible publication can be undone" {
-  for bits in 0..<128 {
+  for bits in 0..<64 {
     let seen : @policy.Evidence = {
       ours: (bits & 1) != 0,
       public_version: (bits & 2) != 0,
       formula: (bits & 4) != 0,
       active: (bits & 8) != 0,
       success: (bits & 16) != 0,
-      uncertain: (bits & 32) != 0,
-      failed: (bits & 64) != 0,
+      source: (bits & 32) != 0,
     }
-    assert_eq(seen.may_remove(), bits == 65)
-    assert_eq(seen.next(issued=false) == Publish, bits == 1)
-    assert_false(seen.next(issued=true) == Publish)
-    if seen.active || seen.uncertain {
-      assert_eq(seen.next(issued=true), Observe)
+    assert_eq(seen.may_remove(failed=true), bits == 1)
+    assert_false(seen.may_remove(failed=false))
+    assert_eq(seen.tap_clear(), (bits & 30) == 0)
+    for publisher in [true, false] {
+      assert_eq(
+        seen.next(issued=false, publisher~) == Publish,
+        bits == 1 || (!publisher && bits == 33),
+      )
+      assert_false(seen.next(issued=true, publisher~) == Publish)
     }
   }
 }
@@ -79,11 +82,13 @@ test "a visible upload after an interrupted request waits for its formula" {
     formula: false,
     active: false,
     success: false,
-    uncertain: false,
-    failed: false,
+    source: true,
   }
-  assert_eq(upload.next(issued=true), Observe)
-  assert_eq(upload.next(issued=false), Hold)
-  assert_eq({ ..upload, formula: true, }.next(issued=true), Verify)
-  assert_false(upload.may_remove())
+  assert_eq(upload.next(issued=true, publisher=true), Observe)
+  assert_eq(upload.next(issued=false, publisher=true), Hold)
+  assert_eq(
+    { ..upload, formula: true, }.next(issued=true, publisher=true),
+    Verify,
+  )
+  assert_false(upload.may_remove(failed=true))
 }

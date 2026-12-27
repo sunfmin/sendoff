@@ -12,34 +12,42 @@ pub(all) struct Evidence {
   formula : Bool
   active : Bool
   success : Bool
-  uncertain : Bool
-  failed : Bool
+  source : Bool
+}
+
+///|
+/// The source builds its own archive from the tag. It can protect that
+/// tag while the tap still needs its first runner.
+pub fn Evidence::tap_clear(
+  self : Evidence,
+) -> Bool where {
+  proof_ensure: result => {
+    result ==
+    (!self.active && !self.success && !self.public_version && !self.formula)
+  },
+} {
+  !self.active && !self.success && !self.public_version && !self.formula
 }
 
 ///|
 pub fn Evidence::may_remove(
   self : Evidence,
+  failed~ : Bool,
 ) -> Bool where {
   proof_ensure: result => {
     result ==
     (
       self.ours &&
-      self.failed &&
+      failed &&
+      !self.source &&
       !self.active &&
       !self.success &&
       !self.public_version &&
-      !self.formula &&
-      !self.uncertain
+      !self.formula
     )
   },
 } {
-  self.ours &&
-  self.failed &&
-  !self.active &&
-  !self.success &&
-  !self.public_version &&
-  !self.formula &&
-  !self.uncertain
+  self.ours && failed && !self.source && self.tap_clear()
 }
 
 ///|
@@ -49,15 +57,14 @@ pub(all) enum Next {
   Publish
   Observe
   Verify
-  Stop
 }
 
 ///|
-/// A second dispatch requires a separately authorised runner retry. An
-/// unknown disposition calls for observation, including on a fresh host.
+/// An issued request is always observed before any further action.
 pub fn Evidence::next(
   self : Evidence,
   issued~ : Bool,
+  publisher~ : Bool,
 ) -> Next where {
   proof_ensure: result => {
     match result {
@@ -65,30 +72,24 @@ pub fn Evidence::next(
         self.ours &&
         !issued &&
         !self.active &&
-        !self.uncertain &&
-        !self.failed &&
         !self.success &&
         !self.public_version &&
-        !self.formula
-      Verify => self.formula && !self.active && !self.uncertain
-      Hold => !self.ours || (self.public_version && !issued)
-      Observe => self.active || self.uncertain || self.success || issued
-      Stop => self.failed
+        !self.formula &&
+        !(publisher && self.source)
+      Verify => self.formula && !self.active
+      Hold => !self.ours || self.public_version || (publisher && self.source)
+      Observe => self.active || self.success || issued
     }
   },
 } {
-  if self.uncertain || self.active {
+  if self.active {
     Observe
   } else if self.formula {
     Verify
-  } else if self.success {
+  } else if self.success || issued {
     Observe
-  } else if self.failed {
-    Stop
-  } else if !self.ours || (self.public_version && !issued) {
+  } else if !self.ours || self.public_version || (publisher && self.source) {
     Hold
-  } else if issued {
-    Observe
   } else {
     Publish
   }

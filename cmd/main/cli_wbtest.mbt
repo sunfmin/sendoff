@@ -216,3 +216,8 @@ async test "a restarted publisher waits for a delayed formula without repeating 
 async test "a default gh repository cannot redirect a plan and a different owner is refused" {
   scenario("target_origin")
 }
+
+///|
+async test "a source run or archive protects its tag without spending the tap runner retry" {
+  scenario("source_retry")
+}

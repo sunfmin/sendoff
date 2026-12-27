@@ -56,6 +56,7 @@ def jobs():
     active = job(6, None, True)
     return {"mixed": [failed, unstarted], "code": [failed],
             "skipped": [success, skipped], "running": [active],
+            "ongoing": [failed], "source": [failed],
             "afterlost": [active] if len(data["runs"]) > 1 else [unstarted],
             "cancelpeer": [unstarted, cancelled],
             "starved": [unstarted, success, skipped, cancelled]}.get(mode, [unstarted, success])
@@ -96,11 +97,12 @@ elif args[:2] == ["run", "list"]:
     if "--branch" in args:
         assert args[args.index("-R") + 1] == f"tools/{name}"
         archive_runs = []
-        if mode in ("sourcebuild", "ongoing") and data["runs"]:
+        source = os.getenv("SOURCE", "")
+        if (mode in ("sourcebuild", "ongoing") or source) and data["runs"]:
             archive_runs.append(dict(databaseId=10000000010,
                                      displayTitle="release " + args[args.index("--branch") + 1],
-                                     status="completed" if mode == "sourcebuild" else "queued",
-                                     conclusion="failure" if mode == "sourcebuild" else ""))
+                                     status="queued" if mode == "ongoing" or source == "active" else "completed",
+                                     conclusion="failure" if mode == "sourcebuild" else "success"))
         print(json.dumps(archive_runs))
     else:
         assert args[args.index("-R") + 1] == tap
@@ -218,7 +220,7 @@ elif args[0] == "api":
         if data.get("self") and path == f'repos/tools/{name}/releases/tags/{data["self"]}':
             print(json.dumps({"draft": False, "body": data["body"], "assets": ["archive"]}))
             sys.exit(0)
-        if mode == "source" and data["runs"] and path.startswith(f"repos/tools/{name}/"):
+        if (mode == "source" or os.getenv("SOURCE") == "released") and data["runs"] and path.startswith(f"repos/tools/{name}/"):
             print(json.dumps({"draft": False, "body": "Archive", "assets": ["command"]}))
             sys.exit(0)
         if not data.get("tag") or path != f'repos/{tap}/releases/tags/{name}-{data["tag"]}':

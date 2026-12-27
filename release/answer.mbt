@@ -107,12 +107,6 @@ pub impl ToJson for Answer with fn to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for Answer with fn from_json(json, path) {
-  guard json is Object(_) else { raise path.error("expected an answer object") }
-  answer(json)
-}
-
-///|
 pub fn Answer::words(self : Answer) -> String {
   let json = ToJson::to_json(self)
   match json {

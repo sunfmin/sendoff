@@ -128,25 +128,18 @@ async fn Job::publish(self : Job, work : String) -> Unit {
     self.failed(work, "publisher failed", shortage=false)
   }
   let tree = self.validate()
-  let facts : @policy.Evidence = {
-    ours: tree.origin.tag(e.target) is Some(tag) && tag.object == p.tag_object,
-    public_version: seen.protects(e) ||
-    (e.config.publish == "self" && seen.source_release),
-    formula: @release.formula_matches(seen.formula, e.target),
-    active: seen.tap.active ||
-    (e.config.publish == "self" && seen.source.active),
-    success: seen.tap.success,
-    uncertain: false,
-    failed: false,
-  }
+  let facts = seen.evidence(
+    e,
+    ours=tree.origin.tag(e.target) is Some(tag) && tag.object == p.tag_object,
+  )
   let notes = e.notes()
   let file = "\{work}/notes"
   @fs.write_text(file, notes, permission=0o600)
-  match facts.next(issued=p.attempts != 0) {
+  match
+    facts.next(issued=p.attempts != 0, publisher=e.config.publish == "self") {
     Publish => self.dispatch(work, seen.tap.newest)
     Hold => raise Problem("publication already exists, cannot republish")
     Observe | Verify => ()
-    Stop => raise Problem("release stopped")
   }
   if e.config.publish == "self" {
     if self.progress().step == "publish" && !facts.formula {

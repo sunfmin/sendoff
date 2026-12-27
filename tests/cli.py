@@ -705,11 +705,15 @@ while read -r src new dst prev; do
     fi
 done
 ''')
-    ENV.update(MODE="code", REPLACEMENT=old)
+    ENV.update(MODE="code", REPLACEMENT=old, GIT_TRACE2_EVENT=str(HOME / "trace"))
     saved = cli("plan", "contest")
     row = cli("run", saved["id"], code=1)["repositories"][0]
     assert "checked" in (HOME / "steps").read_text(), row
     assert "removal" in row["reason"], row
+    create, remove = list(traced_pushes())
+    oid, ref = create[-1].split(":")
+    assert remove[-2:] == ["origin", ":" + ref] and ref == "refs/tags/v1.9.10"
+    assert [a for a in remove if "force" in a] == [f"--force-with-lease={ref}:{oid}"]
     assert git(remote(path), "rev-parse", "v1.9.10") == old
     assert cli("run", saved["id"], code=1)["repositories"][0]["state"] == "void"
     assert git(remote(path), "rev-parse", "v1.9.10") == old
@@ -1002,6 +1006,18 @@ def target_origin():
     assert plan["order"] == ["tools"], plan
     assert "origin" in plan["repositories"][1]["reason"]
     assert not calls(["gh", "workflow", "run"])
+
+
+def source_retry():
+    programs()
+    for phase in ("active", "green", "released"):
+        path, row, _ = trial(phase, "retry", 0, SOURCE=phase)
+        assert row["run"] == "9000000002" and tagged(path), row
+        assert len(published(phase)["runs"]) == 2
+    path, row, plan_id = trial("twice", "starved", 75, SOURCE="released")
+    assert tagged(path) and "runner" in row["reason"], row
+    assert not cli("run", plan_id, code=75)["changed"]
+    assert len(calls(["gh", "workflow", "run"])) == 8
 
 
 if __name__ == "__main__":

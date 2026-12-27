@@ -33,12 +33,8 @@ async fn Job::claim(self : Job, work : String) -> Unit {
     raise Problem("cannot push without the gate pass on this commit")
   }
   let seen = self.publication()
-  guard !seen.protects(e) &&
-    !seen.source_release &&
-    !seen.tap.active &&
-    !seen.tap.success &&
-    !seen.source.active &&
-    !seen.source.success else {
+  let facts = seen.evidence(e, ours=false)
+  guard facts.tap_clear() && !facts.source else {
     raise Problem(
       "this version is public or a workflow may still publish it, use the next version",
     )
