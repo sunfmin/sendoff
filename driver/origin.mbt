@@ -134,6 +134,7 @@ async fn inspect_entry(
   root : String,
   repo : String,
   requested : String?,
+  pages : Map[String, String],
 ) -> @release.Entry {
   let tree = checkout(root, repo)
   let config = tracked_contract(tree.dir)
@@ -154,6 +155,20 @@ async fn inspect_entry(
     raise Problem("a private source needs its own publisher")
   }
   let latest = tree.origin.latest()
+  let base : @release.Entry = {
+    repo,
+    owner: tree.owner,
+    private_repo: tree.private_repo,
+    branch: tree.branch,
+    head: tree.head,
+    previous: latest.version,
+    base: latest.commit,
+    target: latest.version,
+    commits: [],
+    config,
+    reason: "",
+  }
+  let formula = check_public_version(tree.dir, base, pages~)
   let current = tree.head == latest.commit &&
     (requested is None || requested == Some(latest.version))
   let target = if current {
@@ -207,36 +222,21 @@ async fn inspect_entry(
     commits.push({ id: id.to_owned(), title: title.to_owned(), })
   }
   let entry : @release.Entry = {
-    repo,
-    owner: tree.owner,
-    private_repo: tree.private_repo,
-    branch: tree.branch,
-    head: tree.head,
-    previous: latest.version,
-    base: latest.commit,
+    ..base,
     target,
     commits: FixedArray::from_array(commits),
-    config,
     reason: if commits.is_empty() {
       "nothing new since v\{latest.version}"
     } else {
       ""
     },
   }
-  if latest.version == "" {
-    return entry
-  }
-  let base = { ..entry, target: latest.version, }
-  let tap = release_body(tree.dir, base, source=false) is Some(_)
-  let source = !tap && release_body(tree.dir, base, source=true) is Some(_)
-  guard tap || source else {
-    raise Problem(
-      "origin's \{base.tag()} has no public release, resume its plan before using it as a base",
-    )
-  }
   if current {
-    if (tap || config.publish == "self") &&
-      @release.formula_matches(tap_formula(tree.dir, base), latest.version) {
+    if @release.formula_matches(formula, latest.version) &&
+      (
+        config.publish == "self" ||
+        release_body(tree.dir, base, source=false) is Some(_)
+      ) {
       return { ..entry, reason: "\{entry.reason}, already published", }
     }
     return { ..entry, target: "", }
@@ -254,6 +254,7 @@ async fn plan(root : String?, names : Array[String]) -> @release.Plan {
   }
   let entries = []
   let seen = []
+  let pages = Map([])
   for spec in names {
     let (name, version) = match spec.split_once("@") {
       Some((name, version)) => (name.to_owned(), Some(version.to_owned()))
@@ -263,7 +264,7 @@ async fn plan(root : String?, names : Array[String]) -> @release.Plan {
       raise Problem("use distinct repository names without paths")
     }
     seen.push(name)
-    let entry = inspect_entry(root, name, version) catch {
+    let entry = inspect_entry(root, name, version, pages) catch {
       Problem(why) | Moved(why) => @release.refused(name, why)
       _ =>
         @release.refused(

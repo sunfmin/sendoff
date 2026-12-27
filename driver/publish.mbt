@@ -1,10 +1,12 @@
 ///|
-/// Publishing runs local code. Never substitute a newer checkout for
-/// the approved version after an interruption just after the tag push.
-async fn Job::require_publisher(self : Job) -> Unit {
-  let tree = self.validate()
+/// Check the checkout and tag after reading the tap. A self-publisher
+/// runs local code even after the tag has locked the release.
+async fn Job::require_new_version(self : Job, tagged~ : Bool) -> Unit {
+  let e = self.entry
+  check_public_version(self.dir, e, tagged~) |> ignore
+  let tree = self.validate(require_tag=tagged)
   let head = self.progress().commit
-  guard tree.head == head && !tree.dirty else {
+  guard e.config.publish != "self" || (tree.head == head && !tree.dirty) else {
     raise Problem("resume the publisher from a clean checkout at \{head}")
   }
 }
@@ -15,9 +17,7 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
   let p = self.progress()
   let attempt = p.attempts + 1
   let step = if e.config.publish == "self" { "publish" } else { "dispatch" }
-  if e.config.publish == "self" {
-    self.require_publisher()
-  }
+  self.require_new_version(tagged=true)
   self.say("\{step} attempt \{attempt}")
   self.record({
     ..p,

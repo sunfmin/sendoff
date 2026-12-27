@@ -70,13 +70,17 @@ pub fn Origin::tag(self : Origin, version : String) -> Tag? {
 }
 
 ///|
+/// The empty base precedes even a first release of 0.0.0.
+pub fn newer(version : String, base : String) -> Bool {
+  @policy.version(version) is Some(v) &&
+  (base == "" || (@policy.version(base) is Some(previous) && v.later(previous)))
+}
+
+///|
 pub fn Origin::latest(self : Origin) -> Tag {
   let mut best : Tag = { version: "", object: "", commit: "", }
   for tag in self.tags {
-    if best.version == "" ||
-      @policy.version(tag.version)
-      .unwrap()
-      .later(@policy.version(best.version).unwrap()) {
+    if newer(tag.version, best.version) {
       best = tag
     }
   }
@@ -89,21 +93,19 @@ pub fn Origin::target(
   requested : String?,
 ) -> Result[String, String] {
   let tag = self.latest()
-  let base = @policy.version(tag.version).unwrap_or_else(() => {
-    @policy.version("0.0.0").unwrap()
-  })
   if requested is Some(want) {
-    guard @policy.version(want) is Some(v) else {
-      return Err("expected a version X.Y.Z")
-    }
+    guard valid_version(want) else { return Err("expected a version X.Y.Z") }
     if self.tag(want) is Some(existing) && existing.commit != self.head {
       return Err("v\{want} already names \{existing.commit} on origin")
     }
-    if !v.later(base) && tag.version != "" {
+    if !newer(want, tag.version) {
       return Err("choose a version newer than v\{tag.version}")
     }
     return Ok(want)
   }
+  let base = @policy.version(tag.version).unwrap_or_else(() => {
+    @policy.version("0.0.0").unwrap()
+  })
   match base.next() {
     Some(next) => Ok(next.text())
     None => Err("patch overflow, specify a newer minor or major version")

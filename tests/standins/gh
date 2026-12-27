@@ -205,9 +205,40 @@ elif args[0] == "api":
             data["checks"] = data.get("checks", 0) + 1
             save()
         print(json.dumps({"jobs": jobs(), "total_count": len(jobs())}))
+    elif path.endswith("/releases?per_page=100"):
+        assert "--paginate" in args and "--jq" in args
+        if data.get("unreadable") == "releases":
+            missing()
+        if data.get("unreadable") == "no_pages":
+            sys.exit(0)
+        if data.get("unreadable") == "malformed":
+            print('[{"tag_name":"private output"}]')
+            sys.exit(0)
+        rows = []
+        if path == f"repos/{tap}/releases?per_page=100":
+            rows.extend(dict(tag_name=f"{p.stem}-{p.read_text()}", draft=False)
+                        for p in home.glob("*.prior"))
+            rows.append(dict(tag_name=f"{name}-v99.0.0", draft=True))
+            rows.append(dict(tag_name=f"{name}-other-v99.0.0", draft=False))
+            print(json.dumps(rows))
+            rows = []
+            for p in home.glob("*.json"):
+                tag = json.loads(p.read_text()).get("tag")
+                if tag:
+                    rows.append(dict(tag_name=f"{p.stem}-{tag}", draft=mode == "draft"))
+        else:
+            assert path == f"repos/tools/{name}/releases?per_page=100"
+            if data.get("self"):
+                rows.append(dict(tag_name=data["self"], draft=False))
+        print(json.dumps(rows))
     elif "/contents/Formula/" in path:
         assert path == f"repos/{tap}/contents/Formula/{name}.rb"
         assert "Accept: application/vnd.github.raw" in args
+        if data.get("unreadable") == "formula":
+            print("private output", file=sys.stderr)
+            sys.exit(1)
+        if data.get("unreadable") == "empty":
+            sys.exit(0)
         if "formula" not in data:
             missing()
         if mode == "propagating" and data.get("self"):
@@ -244,6 +275,11 @@ elif args[0] == "api":
         print(json.dumps({"draft": mode == "draft", "body": data["body"], "assets": ["archive"]}))
     else:
         sys.exit(2)
+elif args[:2] == ["release", "download"]:
+    if "tag" not in data or "source" not in data:
+        sys.exit(1)
+    assert args[2:] == [name + "-" + data["tag"], "-R", tap, "-p", "SOURCE.txt", "-O", "-"]
+    print(data["source"], end="")
 elif args[:2] == ["release", "create"]:
     assert args[3:6] == ["-R", "tools/" + name, "--notes-file"]
     assert "self" not in data

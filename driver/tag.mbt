@@ -32,7 +32,7 @@ async fn Job::claim(self : Job, work : String) -> Unit {
   guard p.attempts == 0 && tree.head == p.passed && tree.head == p.commit else {
     raise Problem("cannot push without the gate pass on this commit")
   }
-  let seen = self.publication()
+  let seen = self.publication(before_tag=true)
   let facts = seen.evidence(e, ours=false)
   guard facts.tap_clear() && !facts.source else {
     raise Problem(

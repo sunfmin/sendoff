@@ -49,6 +49,30 @@ pub fn Entry::dispatch_args(self : Entry) -> Array[String] {
 }
 
 ///|
+/// gh emits one JSON array per page. Release dates need not follow
+/// version order, and a single tap serves many repositories.
+pub fn latest_release(text : String, prefix : String) -> String? {
+  let mut best = ""
+  for page in text.trim().split("\n") {
+    guard (@json.parse(page) catch { _ => return None }) is Array(rows) else {
+      return None
+    }
+    for row in rows {
+      guard row is { "tag_name": String(tag), "draft": draft, .. } &&
+        draft is (True | False) else {
+        return None
+      }
+      if draft is False &&
+        tag.strip_prefix(prefix) is Some(version) &&
+        newer(version.to_owned(), best) {
+        best = version.to_owned()
+      }
+    }
+  }
+  Some(best)
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct Runs {
   newest : String

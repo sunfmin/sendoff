@@ -19,7 +19,7 @@ fn fields(text : String, key : String) -> Array[String] {
 
 ///|
 pub fn template(text : String, version : String, archs : String) -> String? {
-  if fields(text, "version") != [version] {
+  if !formula_matches(text, version) {
     return Some("formula must declare version \"\{version}\"")
   }
   if fields(text, "url").get(0) != Some("@URL@") ||
@@ -50,7 +50,7 @@ pub struct Archive {
 /// The shared workflow writes one archive. A self-publisher may serve
 /// separate native builds. Check both before letting Homebrew choose one.
 pub fn archives(text : String, entry : Entry) -> Result[Array[Archive], String] {
-  guard fields(text, "version") == [entry.target] else {
+  guard formula_matches(text, entry.target) else {
     return Err("tap formula must be version \{entry.target}")
   }
   let urls = fields(text, "url")
@@ -92,22 +92,26 @@ pub fn archives(text : String, entry : Entry) -> Result[Array[Archive], String] 
 }
 
 ///|
+pub fn formula_version(text : String) -> String? {
+  if text == "" {
+    return Some("")
+  }
+  guard fields(text, "version") is [value] && valid_version(value) else {
+    return None
+  }
+  Some(value)
+}
+
+///|
 /// A malformed or newer formula cannot be taken as evidence of absence.
 pub fn protects(text : String, target : String) -> Bool {
-  if text == "" {
-    return false
-  }
-  guard fields(text, "version") is [value] &&
-    @policy.version(value) is Some(current) &&
-    @policy.version(target) is Some(proposed) else {
-    return true
-  }
-  !proposed.later(current)
+  text != "" &&
+  !(formula_version(text) is Some(version) && newer(target, version))
 }
 
 ///|
 pub fn formula_matches(text : String, version : String) -> Bool {
-  fields(text, "version") == [version]
+  version != "" && formula_version(text) == Some(version)
 }
 
 ///|

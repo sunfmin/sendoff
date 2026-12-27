@@ -52,15 +52,19 @@ async fn read_gh(
     seconds()
   }
   let polling = args[0] == "run" && watching
+  let limit = if args.contains("--paginate") { 180 } else { 30 }
   let mut attempt = 0
   while true {
     let left = remaining(start, executing~)
-    let timeout = if left == 0 || left > 30 { 30 } else { left }
+    let timeout = if left == 0 || left > limit { limit } else { left }
     let answer = @async.with_timeout_opt(timeout * 1000, async fn() {
       invoke(dir, "gh", args, stderr=Collect)
     })
     if answer is Some(ran) {
       if ran.exit_code == 0 {
+        if missing && ran.stdout_text().is_empty() {
+          raise Problem("empty reply from gh, publication is unknown")
+        }
         return ran.stdout_text()
       }
       if missing && ran.stderr_text().contains("(HTTP 404)") {
@@ -152,6 +156,110 @@ async fn release_body(
 }
 
 ///|
+async fn latest_release(
+  dir : String,
+  slug : String,
+  prefix : String,
+  pages : Map[String, String],
+) -> String {
+  if !pages.contains(slug) {
+    pages[slug] = read_gh(dir, [
+      "api",
+      "repos/\{slug}/releases?per_page=100",
+      "--paginate",
+      "--jq",
+      "if type == \"array\" then map({tag_name, draft}) else null end | @json",
+    ])
+  }
+  guard @release.latest_release(pages[slug], prefix) is Some(version) else {
+    raise Problem("cannot read public releases of \{slug}")
+  }
+  version
+}
+
+///|
+/// Only the tap's record of this repository's source can identify
+/// the commit. Neither the tap tag nor today's checkout can do so.
+async fn source_commit(dir : String, e : @release.Entry) -> String? {
+  let asset = @async.with_timeout_opt(30000, async fn() {
+    invoke(dir, "gh", [
+      "release",
+      "download",
+      e.release(),
+      "-R",
+      e.tap(),
+      "-p",
+      "SOURCE.txt",
+      "-O",
+      "-",
+    ])
+  }) catch {
+    _ => None
+  }
+  let prefix = "Source https://github.com/\{e.slug()}/commit/"
+  if asset is Some(ran) &&
+    ran.exit_code == 0 &&
+    ran.stdout_text().trim().strip_prefix(prefix) is Some(id) &&
+    @release.hex_id(id.to_owned()) {
+    return Some(id.to_owned())
+  }
+  None
+}
+
+///|
+/// One listing per tap within a plan. A run takes a fresh reading
+/// before each change, including when the original plan had no base.
+async fn check_public_version(
+  dir : String,
+  e : @release.Entry,
+  pages~ : Map[String, String] = Map([]),
+  tagged~ : Bool = false,
+) -> String {
+  let tap = latest_release(dir, e.tap(), e.repo + "-v", pages)
+  let source = if e.config.publish == "self" {
+    latest_release(dir, e.slug(), "v", pages)
+  } else {
+    ""
+  }
+  let formula = tap_formula(dir, e)
+  guard @release.formula_version(formula) is Some(version) else {
+    raise Problem("cannot read the public version in the tap formula")
+  }
+  let mut latest = version
+  for candidate in [tap, source] {
+    if @release.newer(candidate, latest) {
+      latest = candidate
+    }
+  }
+  if tagged {
+    guard @release.newer(e.target, latest) else {
+      raise Problem("v\{latest} is public, cannot republish \{e.tag()}")
+    }
+  } else if @release.newer(latest, e.previous) {
+    let public = { ..e, target: latest, }
+    let commit = if tap == latest { source_commit(dir, public) } else { None }
+    let fix = if commit is None {
+      "find the source commit and replace COMMIT in"
+    } else {
+      "run"
+    }
+    let command = "git push origin \{commit.unwrap_or("COMMIT")}:refs/tags/\{public.tag()}"
+    raise Problem(
+      "\{public.tag()} is public without a tag on origin. To restore it, \{fix} \{command}",
+    )
+  } else if e.previous != "" && tap != e.previous && source != e.previous {
+    let base = { ..e, target: e.previous, }
+    guard e.config.publish != "self" &&
+      release_body(dir, base, source=true) is Some(_) else {
+      raise Problem(
+        "origin's \{base.tag()} has no public release, resume its plan before using it as a base",
+      )
+    }
+  }
+  formula
+}
+
+///|
 priv struct Publication {
   tap : @release.Runs
   source : @release.Runs
@@ -161,10 +269,17 @@ priv struct Publication {
 }
 
 ///|
-async fn Job::publication(self : Job) -> Publication {
+async fn Job::publication(
+  self : Job,
+  before_tag~ : Bool = false,
+) -> Publication {
+  let formula = if before_tag {
+    check_public_version(self.dir, self.entry)
+  } else {
+    tap_formula(self.dir, self.entry)
+  }
   let tap = self.runs(source=false)
   let source = self.runs(source=true)
-  let formula = tap_formula(self.dir, self.entry)
   let body = release_body(self.dir, self.entry, source=false)
   let source_release = release_body(self.dir, self.entry, source=true)
     is Some(_)

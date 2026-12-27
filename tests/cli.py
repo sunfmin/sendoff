@@ -588,9 +588,9 @@ def preexisting():
         ("malformed", {"formula": "missing version", "runs": []}),
         ("busy", {"runs": [{"databaseId": 7, "displayTitle": "busy v1.9.10",
                             "status": "in_progress", "conclusion": ""}]})]:
-        (HOME / (name + ".json")).write_text(json.dumps(data))
         path = checkout(name)
         saved = cli("plan", name)
+        (HOME / (name + ".json")).write_text(json.dumps(data))
         refused = cli("run", saved["id"], code=1)["repositories"][0]
         assert not tagged(path) and "public" in refused["reason"], refused
         assert published(name) == data
@@ -611,6 +611,11 @@ def preexisting():
         if code:
             assert row["state"] == "failed" and "cannot republish" in row["reason"], row
             assert published(name) == archive and "publish own" not in (HOME / "steps").read_text()
+            # Once the formula lands, verify the archive instead of rebuilding it.
+            publication(name, self="v1.9.10", body="Archive", formula='version "1.9.10"\n')
+            [row] = cli("run", plan_id, code=1)["repositories"]
+            assert row["step"] == "verify" and "URL" in row["reason"], row
+            assert (HOME / "steps").read_text().count("build own") == 1
         else:
             assert row["state"] == "done" and len(published(name)["runs"]) == 1, row
     assert not calls(["gh", "release", "create"])
@@ -1369,6 +1374,11 @@ def replan():
 def dead_base():
     programs()
     checkout("editor", 'needs = ["parser"]')
+    saved = cli("plan", "editor")
+    (HOME / "editor.prior").unlink()
+    [row] = cli("run", saved["id"], code=1)["repositories"]
+    assert "no public release" in row["reason"] and not (HOME / "steps").exists(), row
+    (HOME / "editor.prior").write_text("v1.9.9")
     path = checkout("parser")
     git(path, "tag", "v1.9.10")
     sync(path)
@@ -1379,6 +1389,136 @@ def dead_base():
     plan = cli("plan", "parser")
     assert not plan["order"] and "public" in plan["repositories"][0]["reason"], plan
     assert tagged(path) and not calls(["gh", "workflow", "run"])
+
+
+def publication(name, **fields):
+    (HOME / (name + ".json")).write_text(json.dumps(dict(runs=[], **fields)))
+
+
+def missing_tag(spec, tag):
+    plan = cli("plan", spec)
+    [row] = plan["repositories"]
+    assert not plan["order"] and not row["to"] and not row["commits"], plan
+    why = row["reason"]
+    assert "public" in why and tag in why and "origin" in why and "tag" in why, why
+    return why
+
+
+def formula_ahead():
+    programs()
+    path = checkout("parser")
+    publication("parser", formula='version "1.10.0"\n')
+    for spec in ("parser", "parser@1.9.9", "parser@1.9.11", "parser@1.10.0", "parser@2.0.0"):
+        why = missing_tag(spec, "v1.10.0")
+        assert "find" in why and "commit" in why, why
+    ENV["MODE"] = "draft"
+    head = git(path, "rev-parse", "HEAD")
+    publication("parser", formula='version "1.10.0"\n', tag="v1.10.0", body="Draft",
+                source=f"Source https://github.com/tools/parser/commit/{head}\n")
+    assert head not in missing_tag("parser", "v1.10.0")
+    assert not calls(["gh", "release", "download"])
+    assert git(remote(path), "tag", "--list") == "v1.9.9"
+    assert not (HOME / "steps").exists()
+
+
+def release_ahead():
+    programs()
+    path = checkout("tool", tag="v0.1.263", titles=("Already out", "Still new"))
+    head = git(path, "rev-parse", "HEAD^")
+    tag = "v0.1.264"
+    publication("tool", tag=tag, formula='version "0.1.263"\n', body="Released",
+                source=f"Source https://github.com/tools/tool/commit/{head}\n")
+    why = missing_tag("tool", tag)
+    assert f"git push origin {head}:refs/tags/{tag}" in why, why
+    assert git(remote(path), "tag", "--list") == "v0.1.263"
+    publication("tool", tag=tag, body="Released",
+                source=f"Source https://github.com/tools/other/commit/{head}\n")
+    why = missing_tag("tool@0.1.264", tag)
+    assert "find" in why and head not in why, why
+    git(remote(path), "update-ref", "refs/tags/" + tag, head)
+    [row] = cli("plan", "tool")["repositories"]
+    assert (row["from"], row["to"], row["notes"]) == ("0.1.264", "0.1.265", "Still new"), row
+
+
+def source_ahead():
+    programs()
+    path = checkout("own", 'publish = "self"', tag="")
+    publication("own", self="v2.0.0", body="Signed archive")
+    why = missing_tag("own", "v2.0.0")
+    assert "find" in why and "commit" in why, why
+    git(remote(path), "update-ref", "refs/tags/v2.0.0", git(path, "rev-parse", "HEAD^"))
+    assert cli("plan", "own")["repositories"][0]["to"] == "2.0.1"
+
+
+def unreadable_tap():
+    programs()
+    checkout("new", tag="")
+    assert cli("plan", "new")["repositories"][0]["to"] == "0.0.1"
+    for fault in ("releases", "formula", "malformed", "empty", "no_pages"):
+        publication("new", unreadable=fault)
+        plan = cli("plan", "new")
+        assert not plan["order"] and "public" in plan["repositories"][0]["reason"], (fault, plan)
+        assert "private output" not in str(plan)
+    publication("new", formula='version "1.0.0"\nversion "2.0.0"\n')
+    assert not cli("plan", "new")["order"]
+
+
+def before_version():
+    programs()
+    path = checkout("tool", 'version_file = "VERSION"')
+    (path / "VERSION").write_text("1.9.9\n")
+    git(path, "add", "VERSION")
+    before = commit(path, "Track the version")
+    sync(path)
+    saved = cli("plan", "tool")
+    publication("tool", formula='version "1.9.10"\n')
+    [row] = cli("run", saved["id"], code=1)["repositories"]
+    assert "v1.9.10" in row["reason"] and "public" in row["reason"], row
+    assert git(path, "rev-parse", "HEAD") == before and (path / "VERSION").read_text() == "1.9.9\n"
+    assert not (HOME / "steps").exists() and not tagged(path)
+
+
+def published_during(point):
+    programs()
+    pause_points()
+    path = checkout("tool")
+    saved = cli("plan", "tool")
+    proc = start(saved["id"], point)
+    try:
+        await_pause(proc)
+        publication("tool", tag="v1.10.0", body="Published elsewhere")
+    finally:
+        (HOME / "go").touch()
+        out, err = proc.communicate(timeout=30)
+    [row] = json.loads(out)["repositories"]
+    assert proc.returncode == 1 and "v1.10.0" in row["reason"] and "public" in row["reason"], (row, err)
+    assert ("build tool" in (HOME / "steps").read_text()) == (point == "build")
+    assert not tagged(path) and not calls(["gh", "workflow", "run"])
+
+
+def before_build():
+    published_during("gate")
+
+
+def before_push():
+    published_during("build")
+
+
+def newer_after_tag():
+    programs()
+    pause_points()
+    for name, config in [("shared", ""), ("own", 'publish = "self"')]:
+        path = checkout(name, config)
+        push_points(path)
+        plan_id = cli("plan", name)["id"]
+        interrupt(plan_id, "tagged", "tag")
+        oid = git(remote(path), "rev-parse", "v1.9.10")
+        publication(name, tag="v1.10.0", body="A later release")
+        [row] = cli("run", plan_id, code=1)["repositories"]
+        assert "v1.10.0" in row["reason"] and "public" in row["reason"], row
+        assert git(remote(path), "rev-parse", "v1.9.10") == oid
+        assert (HOME / "steps").read_text().count("build " + name) == 1
+    assert not calls(["gh", "workflow", "run"]) and not calls(["gh", "release", "create"])
 
 
 if __name__ == "__main__":

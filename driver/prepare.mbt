@@ -124,6 +124,10 @@ async fn Job::perform(self : Job) -> Unit {
     self.complete()
     return
   }
+  let tagged = tree.origin.tag(e.target) is Some(_)
+  if !tagged && tree.head != self.progress().commit {
+    check_public_version(self.dir, e) |> ignore
+  }
   if self.progress().commit == "" {
     self.step("version")
     let commit = @scratch.with_dir("version", async fn(dir) {
@@ -132,7 +136,7 @@ async fn Job::perform(self : Job) -> Unit {
     self.record({ ..self.progress(), commit, })
   }
   let commit = self.progress().commit
-  if tree.head != commit && tree.origin.tag(e.target) is None {
+  if !tagged && tree.head != commit {
     self.validate() |> ignore
     git(self.dir, ["merge", "--ff-only", "--no-edit", "--no-autostash", commit])
     |> ignore
@@ -163,10 +167,11 @@ async fn Job::perform(self : Job) -> Unit {
   }
   @scratch.with_dir("build", async fn(work) {
     let p = self.progress()
-    if p.tag_object == "" || (p.attempts == 0 && e.config.publish == "self") {
-      if e.config.publish == "self" {
-        self.require_publisher()
-      }
+    let rebuild = p.attempts == 0 &&
+      e.config.publish == "self" &&
+      (!tagged || !@release.formula_matches(tap_formula(self.dir, e), e.target))
+    if p.tag_object == "" || rebuild {
+      self.require_new_version(tagged~)
       self.step("build")
       build(self.dir, e.repo, e.config, e.target, "\{work}/out")
     }

@@ -101,8 +101,8 @@ check = ["test the gate checks the actual offline build and refuses a broken for
 [[promise]]
 name = "review-batch"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:7"
-says = "The plan names each repository, the version it has and gets (the next patch unless told), and the commits in between."
-check = ["test a saved plan lists numeric ranges and gates in dependency order","test patches are bounded and ordered numerically"]
+says = "The plan lists each repository, its current and proposed versions and the commits in between. The default is the next patch, starting at `0.0.1`."
+check = ["test a saved plan lists numeric ranges and gates in dependency order","test patches are bounded and ordered numerically","test an unreadable tap cannot establish the first public version"]
 
 [[promise]]
 name = "confirmation"
@@ -322,6 +322,24 @@ name = "published-base"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:11"
 says = "An origin tag with no public release cannot serve as the next release base."
 check = ["test an unpublished tag is neither a release base nor a satisfied prerequisite","test later pushes leave the locked release intact and cannot strand a failed tag"]
+
+[[promise]]
+name = "above-public-versions"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:12"
+says = "A new version, even an explicit one, must exceed every numeric version on origin, in the tap formula, in public tap releases or in a self-publisher's public source releases."
+check = ["test plan refuses a public formula ahead of origin even with an explicit version","test plan finds a public tap release beyond the formula and gives the tag command from SOURCE.txt","test plan counts a self publisher's public source release even without a tap release","test plan names each refusal, the conflicting commit and the cycle without writing to origin"]
+
+[[promise]]
+name = "missing-public-tag"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:13"
+says = "An unreadable tap stops the repository. If the latest public version lacks its origin tag, the plan refuses it and gives the restore command using the tap release's SOURCE.txt or asks for the source commit."
+check = ["test an unreadable tap cannot establish the first public version","test plan finds a public tap release beyond the formula and gives the tag command from SOURCE.txt","test plan refuses a public formula ahead of origin even with an explicit version"]
+
+[[promise]]
+name = "recheck-before-release"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:14"
+says = "`run` rechecks public versions before the version commit, build, tag push and publication."
+check = ["test run checks public versions before the version commit","test run checks public versions again between gate and build","test run checks public versions again between build and tag push","test a newer public release stops a tagged restart before rebuilding or publishing"]
 
 [[promise]]
 name = "unchanged-prerequisite"

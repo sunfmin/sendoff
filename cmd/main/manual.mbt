@@ -36,7 +36,9 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Read checkouts, origins and published releases, then save exactly what the owner will confirm.
           #|
-          #|Give names in one directory, for example `sendoff plan editor parser@2.0.0`. An extra name is shorthand for `--also NAME`. The highest numeric `vX.Y.Z` tag on origin must have a public release before it can serve as a base. Resume an unfinished release first. Choose the next patch by default, starting at `0.0.1`. A new release must have a newer version. Fetch missing history yourself. No checkout, tag, workflow or installation changes here.
+          #|Give names in one directory, for example `sendoff plan editor parser@2.0.0`. An extra name is shorthand for `--also NAME`. The default is the next patch, starting at `0.0.1`. Even an explicit version must exceed the highest numeric `vX.Y.Z` tag on origin and every public version.
+          #|
+          #|`plan` checks the tap formula and releases, plus source releases for a self-publisher. An unreadable tap stops that repository. If the latest public version lacks its origin tag, restore the tag and plan again. The refusal gives the command using the source commit from the tap release's `SOURCE.txt` when available. Otherwise find that commit first. If the highest tag lacks a public release, resume its plan first. Fetch missing history yourself. No checkout, tag, workflow or installation changes here.
           #|
           #|Read [the repository contract](help:repository) first. Order follows `needs` among the requested tools. Other prerequisites must already be available to their gates. A cycle, a missing file, changes in the checkout, a conflicting tag, an unexpected branch, a different origin tip or no new commits leave a reason beside the repository. Inspect every refusal before confirming. Independent entries can still run.
           #|
@@ -77,7 +79,7 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Confirm an id to release the planned versions, or continue that run after an interruption.
           #|
-          #|Run only when the owner asks. Completed repositories are skipped. A changed checkout or origin before tagging voids the plan. Plan again.
+          #|Run only when the owner asks. Completed repositories are skipped. A changed checkout or origin before tagging voids the plan. Plan again. `run` rechecks public versions before the version commit, build, tag push and publication.
           #|
           #|`sendoff` runs `greenlight run ./gate.sh` on the version commit unless the plan records a pass on it. A red gate undoes the version commit only at a clean, unpushed tip. Otherwise inspect the reported commit and preserve local changes before planning again.
           #|

@@ -113,7 +113,7 @@ priv suberror Moved {
 }
 
 ///|
-async fn Job::validate(self : Job) -> Checkout {
+async fn Job::validate(self : Job, require_tag~ : Bool = false) -> Checkout {
   let e = self.entry
   let p = self.progress()
   let tree = checkout(self.batch.plan.root, e.repo)
@@ -137,7 +137,7 @@ async fn Job::validate(self : Job) -> Checkout {
   if p.step == "retiring" {
     return tree
   }
-  guard !e.current() && p.attempts == 0 else {
+  guard !require_tag && !e.current() && p.attempts == 0 else {
     raise Moved("\{e.repo}: origin lost \{e.tag()}")
   }
   let config = tracked_contract(tree.dir) catch {

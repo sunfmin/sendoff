@@ -9,7 +9,7 @@ test "help reserves confirmation for the owner and gives the release contract" {
       "sendoff check", "sendoff doctor", "sendoff.toml", "packaging/release.sh build",
       "packaging/release.sh publish", "private", "next patch", "greenlight", "fix",
       "no daemon", "RELEASE_EXECUTION_LIMIT", "gh workflow run", "brew update", "unpublished tag",
-      "unchanged prerequisite", "warning", "unpushed tip",
+      "unchanged prerequisite", "warning", "unpushed tip", "SOURCE.txt", "every public version",
     ] {
     assert_true(all.contains(word), msg=word)
   }

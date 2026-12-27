@@ -276,3 +276,43 @@ async test "an unpublished tag is neither a release base nor a satisfied prerequ
 async test "an unreadable origin blocks its dependents and a later visibility change voids only unfinished releases" {
   scenario("partial_void")
 }
+
+///|
+async test "plan refuses a public formula ahead of origin even with an explicit version" {
+  scenario("formula_ahead")
+}
+
+///|
+async test "plan finds a public tap release beyond the formula and gives the tag command from SOURCE.txt" {
+  scenario("release_ahead")
+}
+
+///|
+async test "plan counts a self publisher's public source release even without a tap release" {
+  scenario("source_ahead")
+}
+
+///|
+async test "an unreadable tap cannot establish the first public version" {
+  scenario("unreadable_tap")
+}
+
+///|
+async test "run checks public versions before the version commit" {
+  scenario("before_version")
+}
+
+///|
+async test "run checks public versions again between gate and build" {
+  scenario("before_build")
+}
+
+///|
+async test "run checks public versions again between build and tag push" {
+  scenario("before_push")
+}
+
+///|
+async test "a newer public release stops a tagged restart before rebuilding or publishing" {
+  scenario("newer_after_tag")
+}
