@@ -139,3 +139,81 @@ name = "private-notes"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:9"
 says = "A private repository's notes hold the version alone, since the tap is public."
 check = ["test a private plan cannot put commit titles in notes or the store"]
+
+[[promise]]
+name = "default-branch"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:3"
+says = "Only a commit on origin's default branch is released."
+check = ["test plan names each refusal, the conflicting commit and the cycle without writing to origin","test a moved checkout voids confirmation before any gate or push","test a private publisher gets its build and version only, both signed Mac archives are checked"]
+
+[[promise]]
+name = "two-ref-push"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:3"
+says = "`sendoff` pushes two things: the commit that sets the version, where a repository keeps it in a file, and the tag. Neither is ever forced."
+check = ["test a private publisher gets its build and version only, both signed Mac archives are checked","test two machines reach the push together and only the owner of the annotated tag publishes","test the pre-push and receive-pack checks preserve a replacement even during cleanup"]
+
+[[promise]]
+name = "exact-pass"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:4"
+says = "The gate must be green on that very commit."
+check = ["test a failing gate is on the exact version commit and prevents every push","test a kill at each release step resumes with one version commit, tag, dispatch, notes edit and install"]
+
+[[promise]]
+name = "greenlight"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:4"
+says = "With no record of a pass, `sendoff` runs it through `greenlight`."
+check = ["test a failing gate is on the exact version commit and prevents every push","test a kill at each release step resumes with one version commit, tag, dispatch, notes edit and install"]
+
+[[promise]]
+name = "no-push-on-red"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:4"
+says = "A red gate stops the release before anything is pushed."
+check = ["test a failing gate is on the exact version commit and prevents every push","test a release failure blocks only its dependents until the new local command answers with its version"]
+
+[[promise]]
+name = "origin-lock"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:5"
+says = "The tag on origin is the lock between machines. Whoever pushes it first releases."
+check = ["test two machines reach the push together and only the owner of the annotated tag publishes","test a public version or a tag held by another release is never claimed even at the same commit"]
+
+[[promise]]
+name = "tag-conflict"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:5"
+says = "A version whose tag is on another commit is refused, naming that commit."
+check = ["test plan names each refusal, the conflicting commit and the cycle without writing to origin","test the pre-push and receive-pack checks preserve a replacement even during cleanup"]
+
+[[promise]]
+name = "fix-forward"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:6"
+says = "A version that became public is never deleted or overwritten: someone may have installed it."
+check = ["test even a red run preserves a public version, an active source run and uncertain visibility","test a public version or a tag held by another release is never claimed even at the same commit","test bad formula, archive, architecture, signature, download and brew failures never roll back a release","test neither an existing tag nor a possible publication can be undone"]
+
+[[promise]]
+name = "remove-only-our-tag"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:6"
+says = "A version that failed before it was public loses the tag this run pushed, never one that was there before."
+check = ["test one retry for an unstarted job, then 75 and removal of just our unpublished tag","test the pre-push and receive-pack checks preserve a replacement even during cleanup","test a failed publisher only loses a tag when neither source nor tap became public","test a failed started job, cancellation, skipped jobs and unreadable jobs never authorize a retry","test a kill during cancellation and after tag removal resumes without cancelling or deleting twice"]
+
+[[promise]]
+name = "bounded-runner-retry"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:7"
+says = "When GitHub gives no runner, it waits 30 minutes at most, tries once more, then stops and says it was the runner and not the code."
+check = ["test one runner retry excludes red jobs, cancellations and pending approvals","test one retry for an unstarted job, then 75 and removal of just our unpublished tag","test only queued or in-progress unstarted jobs indicate runner starvation at timeout","test a failed started job, cancellation, skipped jobs and unreadable jobs never authorize a retry","test a failed source archive stops the waiting tap and identifies the upstream run"]
+
+[[promise]]
+name = "fresh-evidence"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:8"
+says = "What happened is read again from origin, the tap and the workflow's runs."
+check = ["test a completed row reads live facts again and repairs this installation without republishing","test a lost dispatch reply and transient reads never select the previous run or issue a second request","test even a red run preserves a public version, an active source run and uncertain visibility"]
+
+[[promise]]
+name = "continue-batch"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:8"
+says = "The store holds plans and progress, so an interrupted batch goes on, and a version that is out is skipped."
+check = ["test a kill at each release step resumes with one version commit, tag, dispatch, notes edit and install","test a killed private publisher is reconciled from the tap and never invoked twice","test a kill during cancellation and after tag removal resumes without cancelling or deleting twice","test a release failure blocks only its dependents until the new local command answers with its version","test tag once, publish the approved notes, verify the tap, install and skip on rerun"]
+
+[[promise]]
+name = "next-version"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:6"
+says = "The fix is the next version."
+check = ["test a public version or a tag held by another release is never claimed even at the same commit","test plan names each refusal, the conflicting commit and the cycle without writing to origin","test patches are bounded and ordered numerically"]

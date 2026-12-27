@@ -527,8 +527,20 @@ def preexisting():
     assert not calls(["gh", "workflow", "run"])
 
 
+def traced_pushes():
+    with (HOME / "trace").open() as records:
+        for line in records:
+            event = json.loads(line)
+            if event["event"] != "start":
+                continue
+            args = event["argv"]
+            if "origin" in args and "push" in args:
+                yield args[args.index("push") + 1:]
+
+
 def self_publish():
     programs()
+    ENV["GIT_TRACE2_EVENT"] = str(HOME / "trace")
     ENV.update(PRIVATE="quiet", MODE="split")
     path = checkout("quiet", 'publish = "self"\nversion_file = "Cargo.toml"\n')
     (path / "Cargo.toml").write_text('[package]\nname = "quiet"\nversion = "1.9.9"\n')
@@ -541,6 +553,11 @@ def self_publish():
     assert result["ok"] and tagged(path), result
     assert git(remote(path), "rev-parse", "v1.9.10^{}") == git(path, "rev-parse", "HEAD")
     assert git(remote(path), "rev-parse", "HEAD^") == old
+    [pushed] = list(traced_pushes())
+    head = git(remote(path), "rev-parse", "HEAD")
+    oid = git(remote(path), "rev-parse", "refs/tags/v1.9.10")
+    assert pushed[pushed.index("origin") + 1:] == [head + ":refs/heads/main", oid + ":refs/tags/v1.9.10"]
+    assert "--atomic" in pushed and not any("force" in word or word == "-f" for word in pushed)
     for file in ("Cargo.toml", "Cargo.lock"):
         assert 'version = "1.9.10"' in git(remote(path), "show", "HEAD:" + file)
     assert published("quiet")["body"] == "1.9.10"
