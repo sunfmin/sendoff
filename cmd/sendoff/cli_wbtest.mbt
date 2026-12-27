@@ -181,3 +181,8 @@ async test "a missing or edited contract voids a confirmed plan before any gate"
 async test "run discovery and observation retry transient errors to the deadline while jobs stop at five reads" {
   scenario("patient")
 }
+
+///|
+async test "a single JSON answer follows named waits on stderr, including an arm64-only workflow" {
+  scenario("progress")
+}

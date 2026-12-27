@@ -64,7 +64,50 @@ async fn Job::step(self : Job, step : String) -> Unit {
     reason: "",
     runner: false,
   })
-  self.say(step)
+  self.say(activity(step))
+}
+
+///|
+fn activity(step : String) -> String {
+  match step {
+    "gate" => "greenlight run ./gate.sh"
+    "build" => "\{script} build"
+    "publish" => "\{script} publish"
+    "tag" => "pushing the reviewed tag"
+    "retiring" => "removing the unpublished tag"
+    "dispatch" => "dispatching release.yml"
+    "verify" => "checking the tap formula and signed archive"
+    "installed" => "checking the local installation"
+    _ => step
+  }
+}
+
+///|
+/// Never forward publisher output or a gate log. A quiet, long-running
+/// command still reports its current step once a minute.
+async fn Job::follow(self : Job) -> Unit {
+  @async.with_task_group(async fn(group) {
+    group.spawn_bg(
+      async fn() {
+        while true {
+          @async.sleep(60000)
+          let p = self.progress()
+          let waiting = if p.run != "" && p.step is ("workflow" | "cancelling") {
+            "run \{p.run} in \{self.entry.tap()}"
+          } else {
+            activity(p.step)
+          }
+          self.say("waiting for \{waiting}")
+        }
+      },
+      no_wait=true,
+    )
+    if self.progress().step == "installed" {
+      self.refresh()
+    } else {
+      self.perform()
+    }
+  })
 }
 
 ///|
@@ -187,11 +230,7 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
       continue
     }
     try {
-      if p.step == "installed" {
-        job.refresh()
-      } else {
-        job.perform()
-      }
+      job.follow()
       ready[i] = job.progress().state == "done"
     } catch {
       Moved(why) => {

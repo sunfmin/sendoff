@@ -76,12 +76,12 @@ async fn Job::perform(self : Job) -> Unit {
   self.validate() |> ignore
   if self.progress().passed != commit {
     self.step("gate")
-    let gate = invoke(self.dir, "greenlight", [
-      "run",
-      "--dir",
+    let gate = invoke(
       self.dir,
-      "./gate.sh",
-    ])
+      "greenlight",
+      ["run", "--dir", self.dir, "./gate.sh"],
+      stdout=Discard,
+    )
     guard gate.exit_code == 0 else {
       raise Problem("gate failed on \{commit}, nothing pushed")
     }

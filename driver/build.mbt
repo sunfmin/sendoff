@@ -68,10 +68,13 @@ async fn build(
   version : String,
   out : String,
 ) -> Unit {
-  let ran = invoke(dir, "\{dir}/\{script}", ["build", "v\{version}", out], env={
-    "CARGO_NET_OFFLINE": "true",
-    "GIT_ALLOW_PROTOCOL": "file",
-  })
+  let ran = invoke(
+    dir,
+    "\{dir}/\{script}",
+    ["build", "v\{version}", out],
+    stdout=Discard,
+    env={ "CARGO_NET_OFFLINE": "true", "GIT_ALLOW_PROTOCOL": "file" },
+  )
   guard ran.exit_code == 0 else { raise Problem("\{script} build failed") }
   let binary = "\{out}/\{repo}"
   guard regular(binary) && @fs.can_execute(binary) else {

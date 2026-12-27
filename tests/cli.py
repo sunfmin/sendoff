@@ -882,5 +882,21 @@ def patient():
     assert len(reads) == 5 and "private output" not in str(cli("db", "export"))
 
 
+def progress():
+    programs()
+    ENV.update(TEST_ARCHS="arm64", DEPENDS="depends_on arch: :arm64")
+    checkout("native", 'archs = "arm64"')
+    saved = cli("plan", "native")
+    ran = subprocess.run([EXE, "run", saved["id"], "--json"], cwd=HOME, env=ENV,
+                         capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, (ran.stdout, ran.stderr)
+    assert json.loads(ran.stdout)["ok"] and len(ran.stdout.splitlines()) == 1
+    assert "greenlight run ./gate.sh" in ran.stderr and "waiting for https://" in ran.stderr, ran.stderr
+    assert "brew install" in ran.stderr and "--version" in ran.stderr
+    assert "private output" not in ran.stdout + ran.stderr + str(cli("db", "export"))
+    [sent] = calls(["gh", "workflow", "run"])
+    assert sent[-2:] == ["-f", "archs=arm64"], sent
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

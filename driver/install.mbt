@@ -102,7 +102,7 @@ async fn Job::install(self : Job) -> Unit {
   if !versions.contains(e.target) {
     let action = if versions.is_empty() { "install" } else { "upgrade" }
     self.step("brew " + action)
-    let ran = invoke(self.dir, "brew", [action, e.formula()])
+    let ran = invoke(self.dir, "brew", [action, e.formula()], stdout=Discard)
     guard ran.exit_code == 0 else { raise Problem("brew \{action} failed") }
   }
   self.step("checking --version")

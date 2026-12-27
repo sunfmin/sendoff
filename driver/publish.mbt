@@ -17,12 +17,12 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
     since: seconds(),
   })
   if e.config.publish == "self" {
-    let ran = invoke(self.dir, "\{self.dir}/\{script}", [
-      "publish",
-      e.tag(),
-      "\{work}/out",
-      "\{work}/notes",
-    ])
+    let ran = invoke(
+      self.dir,
+      "\{self.dir}/\{script}",
+      ["publish", e.tag(), "\{work}/out", "\{work}/notes"],
+      stdout=Discard,
+    )
     if ran.exit_code != 0 {
       self.record({ ..self.progress(), step: "publish_failed", })
       self.failed(work, "publisher failed", shortage=false)
@@ -42,8 +42,10 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
     if e.config.archs != @release.defaults.archs {
       args.append(["-f", "archs=\{e.config.archs}"])
     }
-    let ran = invoke(self.dir, "gh", args)
-    if ran.exit_code != 0 {
+    let ran = @async.with_timeout_opt(30000, async fn() {
+      invoke(self.dir, "gh", args, stdout=Discard)
+    })
+    if !(ran is Some(reply) && reply.exit_code == 0) {
       self.say("dispatch reply lost, looking for its run")
     }
   }

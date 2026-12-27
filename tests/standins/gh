@@ -73,7 +73,8 @@ def publish(tag):
         entry.mode, entry.size = 0o755, len(body)
         out.addfile(entry, io.BytesIO(body))
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
-    url = f"https://github.com/{tap}/releases/download/{name}-{tag}/{name}-{version}-macos-universal.tar.gz"
+    platform = data.get("platform", "universal")
+    url = f"https://github.com/{tap}/releases/download/{name}-{tag}/{name}-{version}-macos-{platform}.tar.gz"
     data.update(tag=tag, body="Default notes", version=version,
                 formula=f'class Tool < Formula\n  version "{version}"\n'
                         f'  url "{url}"\n  sha256 "{checksum}"\nend\n')
@@ -116,6 +117,10 @@ elif args[:2] == ["run", "list"]:
 elif args[:3] == ["workflow", "run", "release.yml"]:
     assert args[3:7] == ["-R", tap, "-f", "repo=" + name]
     tag = args[8].split("=")[1]
+    if args[9:]:
+        assert args[9:] == ["-f", "archs=arm64"]
+        data["platform"] = "arm64"
+    print("private output")
     run = dict(databaseId=9000000001 + len(data["runs"]),
                displayTitle=name + " " + tag, status="queued", conclusion="")
     if mode == "absent":

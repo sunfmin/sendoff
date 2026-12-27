@@ -12,6 +12,7 @@ async fn invoke(
   args : Array[String],
   env~ : Map[String, String] = Map([]),
   stdin~ : @process.ProcessInput = Empty,
+  stdout~ : @process.ProcessOutput = Collect,
   stderr~ : @process.ProcessOutput = Discard,
 ) -> @process.ProcessResult {
   @process.run(
@@ -21,7 +22,7 @@ async fn invoke(
     extra_env=env,
     stdin~,
     stderr~,
-    stdout=Collect,
+    stdout~,
     accepted_exit_code=_ => true,
   ) catch {
     _ => raise Problem("could not start \{command}")
