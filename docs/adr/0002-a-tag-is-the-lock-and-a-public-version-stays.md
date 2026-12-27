@@ -9,3 +9,4 @@
 - An active, successful or published source build protects its tag. The tap can still retry once for a missing runner if its own run ended without publication and no other tap run is active.
 - A failed tap workflow with a public release and a matching formula is a warning. Verification and installation still have to pass.
 - A job that has a runner has a separate one-hour limit. When that expires, report the run without cancelling it or removing its tag.
+- An uncertain dispatch keeps the tag. If no run appears, give the exact workflow command. Resuming the same id adopts a matching run started by hand.

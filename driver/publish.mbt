@@ -42,20 +42,7 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
       self.failed(work, "publisher failed", shortage=false)
     }
   } else {
-    let args = [
-      "workflow",
-      "run",
-      "release.yml",
-      "-R",
-      e.tap(),
-      "-f",
-      "repo=\{e.repo}",
-      "-f",
-      "tag=\{e.tag()}",
-    ]
-    if e.config.archs != @release.defaults.archs {
-      args.append(["-f", "archs=\{e.config.archs}"])
-    }
+    let args = e.dispatch_args()
     let ran = @async.with_timeout_opt(30000, async fn() {
       invoke(self.dir, "gh", args, stdout=Discard, stderr=Collect)
     })
@@ -71,13 +58,22 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
 }
 
 ///|
+fn Job::recovery(self : Job, why : String) -> String {
+  let command = self.entry.dispatch_args().join(" ")
+  "\{why}. Only after confirming GitHub did not start it and nothing was published, run\n  gh \{command}\nThen resume with sendoff run \{self.batch.id}"
+}
+
+///|
 async fn Job::find_run(self : Job, work : String) -> String {
   let p = self.progress()
   if p.run != "" {
     return p.run
   }
   while true {
-    let runs = self.runs(source=false)
+    let runs = self.runs(source=false) catch {
+      Problem(why) => raise Problem(self.recovery(why))
+      error => raise error
+    }
     if @release.after(runs.newest, p.before) {
       self.record({ ..p, run: runs.newest, step: "workflow", })
       return runs.newest
@@ -92,7 +88,7 @@ async fn Job::find_run(self : Job, work : String) -> String {
     let left = remaining(p.since)
     guard left > 0 else {
       raise Problem(
-        "no new release.yml run visible, keeping tag pending confirmation",
+        self.recovery("no new release.yml run visible, keeping tag"),
       )
     }
     self.pause("waiting for release.yml to appear", left, 5)

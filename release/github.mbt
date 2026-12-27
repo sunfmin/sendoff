@@ -29,6 +29,26 @@ pub fn Entry::formula(self : Entry) -> String {
 }
 
 ///|
+/// These validated words are also the manual recovery command.
+pub fn Entry::dispatch_args(self : Entry) -> Array[String] {
+  let args = [
+    "workflow",
+    "run",
+    "release.yml",
+    "-R",
+    self.tap(),
+    "-f",
+    "repo=\{self.repo}",
+    "-f",
+    "tag=\{self.tag()}",
+  ]
+  if self.config.archs != defaults.archs {
+    args.append(["-f", "archs=\{self.config.archs}"])
+  }
+  args
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct Runs {
   newest : String

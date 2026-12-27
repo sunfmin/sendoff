@@ -1086,5 +1086,26 @@ def executing():
     assert len(calls(["gh", "workflow", "run"])) == 5
 
 
+def dispatch_adoption():
+    programs()
+    path = checkout("native", 'archs = "arm64"')
+    ENV.update(TEST_ARCHS="arm64", DEPENDS="depends_on arch: :arm64", MODE="absent",
+               RELEASE_WAIT_LIMIT="0")
+    plan_id = cli("plan", "native")["id"]
+    failed = cli("run", plan_id, code=1)["repositories"][0]
+    [sent] = calls(["gh", "workflow", "run"])
+    assert sent[-2:] == ["-f", "archs=arm64"]
+    assert " ".join(sent) in failed["reason"] and plan_id in failed["reason"], failed
+    assert "confirm" in failed["reason"] and tagged(path)
+    assert cli("run", plan_id, code=1)["repositories"][0] == failed
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    ENV["MODE"] = "success"
+    subprocess.run([BIN / "gh", *sent[1:]], cwd=path, env=ENV, check=True, capture_output=True)
+    result = cli("run", plan_id)
+    assert result["ok"] and result["repositories"][0]["run"] == "9000000001"
+    assert len(calls(["gh", "workflow", "run"])) == 2 and len(published("native")["runs"]) == 1
+    assert (HOME / "steps").read_text().count("gate native") == 1
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

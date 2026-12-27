@@ -241,3 +241,8 @@ async test "a tagged self publisher cannot execute unreviewed code after a resta
 async test "execution has its own wait and neither a running retry nor a late runner is cancelled" {
   scenario("executing")
 }
+
+///|
+async test "an unknown dispatch gives its exact recovery command and adopts the manually started run" {
+  scenario("dispatch_adoption")
+}
