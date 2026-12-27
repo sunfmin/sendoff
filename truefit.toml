@@ -192,7 +192,7 @@ check = ["test even a red run preserves a public version, an active source run a
 name = "remove-only-our-tag"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:6"
 says = "A version that failed before it was public loses the tag this run pushed, never one that was there before."
-check = ["test one retry for an unstarted job, then 75 and removal of just our unpublished tag","test the pre-push and receive-pack checks preserve a replacement even during cleanup","test a failed publisher only loses a tag when neither source nor tap became public","test a failed started job, cancellation, skipped jobs and unreadable jobs never authorize a retry","test a kill during cancellation and after tag removal resumes without cancelling or deleting twice"]
+check = ["test an explicit dispatch rejection frees the unpublished tag only after checking for a late run","test one retry for an unstarted job, then 75 and removal of just our unpublished tag","test the pre-push and receive-pack checks preserve a replacement even during cleanup","test a failed publisher only loses a tag when neither source nor tap became public","test a failed started job, cancellation, skipped jobs and unreadable jobs never authorize a retry","test a kill during cancellation and after tag removal resumes without cancelling or deleting twice"]
 
 [[promise]]
 name = "bounded-runner-retry"

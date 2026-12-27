@@ -123,11 +123,17 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
     print("private output")
     run = dict(databaseId=9000000001 + len(data["runs"]),
                displayTitle=name + " " + tag, status="queued", conclusion="")
+    if mode == "rejected":
+        print("gh: private output (HTTP 422)", file=sys.stderr)
+        sys.exit(1)
     if mode == "absent":
         sys.exit(1)
     data["runs"].append(run)
     save()
     stop_at("dispatch")
+    if mode == "accepted":
+        print("gh: private output (HTTP 422)", file=sys.stderr)
+        sys.exit(1)
     if mode == "flaky":
         print("private output", file=sys.stderr)
         sys.exit(1)

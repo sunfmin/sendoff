@@ -66,8 +66,12 @@ async fn Job::can_retire(self : Job) -> Bool {
   let tree = self.validate()
   let failed = if e.config.publish == "self" {
     p.step == "publish_failed" || p.step == "retiring"
+  } else if p.run == "" {
+    p.attempts > 0 &&
+    p.step is ("rejected" | "retiring") &&
+    seen.tap.newest == p.before
   } else {
-    p.attempts > 0 && p.run != "" && seen.tap.newest == p.run && seen.tap.failed
+    p.attempts > 0 && seen.tap.newest == p.run && seen.tap.failed
   }
   let evidence : @policy.Evidence = {
     ours: tree.origin.tag(e.target) is Some(tag) &&

@@ -43,16 +43,21 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
       args.append(["-f", "archs=\{e.config.archs}"])
     }
     let ran = @async.with_timeout_opt(30000, async fn() {
-      invoke(self.dir, "gh", args, stdout=Discard)
+      invoke(self.dir, "gh", args, stdout=Discard, stderr=Collect)
     })
-    if !(ran is Some(reply) && reply.exit_code == 0) {
+    if ran is Some(reply) &&
+      reply.exit_code != 0 &&
+      @release.rejected(reply.stderr_text()) {
+      self.record({ ..self.progress(), step: "rejected", })
+      self.say("dispatch rejected, checking for a run")
+    } else if !(ran is Some(reply) && reply.exit_code == 0) {
       self.say("dispatch reply lost, looking for its run")
     }
   }
 }
 
 ///|
-async fn Job::find_run(self : Job) -> String {
+async fn Job::find_run(self : Job, work : String) -> String {
   let p = self.progress()
   if p.run != "" {
     return p.run
@@ -62,6 +67,13 @@ async fn Job::find_run(self : Job) -> String {
     if @release.after(runs.newest, p.before) {
       self.record({ ..p, run: runs.newest, step: "workflow", })
       return runs.newest
+    }
+    if p.step == "rejected" {
+      self.failed(
+        work,
+        "GitHub rejected the release.yml dispatch",
+        shortage=false,
+      )
     }
     let left = remaining(p.since)
     guard left > 0 else {
@@ -78,7 +90,7 @@ async fn Job::find_run(self : Job) -> String {
 ///|
 async fn Job::wait_run(self : Job, work : String) -> Unit {
   while true {
-    let id = self.find_run()
+    let id = self.find_run(work)
     guard self.observe(id) is Some((reason, shortage)) else { return }
     self.failed(work, reason, shortage~)
   }

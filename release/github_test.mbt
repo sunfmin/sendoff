@@ -35,3 +35,19 @@ test "only an entire job list separates a missing runner from a job that failed"
     #|{"total_count":1,"jobs":[{"id":45,"conclusion":"skipped","runner_id":0,"steps":[]}]}
   assert_false(@release.jobs(skipped).unwrap().0.unstarted)
 }
+
+///|
+test "only an explicit permanent rejection is evidence against an accepted dispatch" {
+  assert_true(@release.rejected("gh: Unprocessable Entity (HTTP 422)\n"))
+  assert_true(
+    @release.rejected(
+      "could not create workflow dispatch event: HTTP 403: denied",
+    ),
+  )
+  for
+    error in [
+      "gh: Not Found", "gh: unavailable (HTTP 500)", "HTTP 422", "timeout", "",
+    ] {
+    assert_false(@release.rejected(error))
+  }
+}

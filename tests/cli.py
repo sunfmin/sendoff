@@ -898,5 +898,17 @@ def progress():
     assert sent[-2:] == ["-f", "archs=arm64"], sent
 
 
+def rejected():
+    programs()
+    path, row, plan_id = trial("rejected", "rejected", RELEASE_WAIT_LIMIT="0")
+    assert not tagged(path) and "rejected" in row["reason"], row
+    assert not cli("run", plan_id, code=1)["changed"]
+    accepted, row, _ = trial("accepted", "accepted", 0)
+    assert tagged(accepted) and row["run"] == "9000000001"
+    assert len(calls(["gh", "workflow", "run"])) == 2
+    assert not calls(["gh", "run", "cancel"])
+    assert "private output" not in str(cli("db", "export"))
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

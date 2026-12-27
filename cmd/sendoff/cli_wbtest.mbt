@@ -186,3 +186,8 @@ async test "run discovery and observation retry transient errors to the deadline
 async test "a single JSON answer follows named waits on stderr, including an arm64-only workflow" {
   scenario("progress")
 }
+
+///|
+async test "an explicit dispatch rejection frees the unpublished tag only after checking for a late run" {
+  scenario("rejected")
+}

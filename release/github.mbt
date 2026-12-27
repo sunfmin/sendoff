@@ -145,3 +145,19 @@ pub fn jobs(text : String) -> (@policy.Jobs, Array[String])? {
   }
   Some(({ unstarted, red, cancelled, running, }, ids))
 }
+
+///|
+/// A transport failure or server error may hide an accepted
+/// dispatch. Even after a client error a newer run takes precedence.
+pub fn rejected(message : String) -> Bool {
+  let text = message.trim()
+  for code in ["400", "401", "403", "404", "422"] {
+    if (text.has_prefix("gh: ") && text.has_suffix(" (HTTP \{code})")) ||
+      text.has_prefix(
+        "could not create workflow dispatch event: HTTP \{code}: ",
+      ) {
+      return true
+    }
+  }
+  false
+}
