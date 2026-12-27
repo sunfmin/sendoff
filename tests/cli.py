@@ -1080,6 +1080,8 @@ def publisher_drift():
 
 def executing():
     programs()
+    path, row, _ = trial("warming", "warming", 0, RELEASE_WAIT_LIMIT="30")
+    assert tagged(path) and row["state"] == "done"
     path, row, _ = trial("slow", "slow", 0, RELEASE_WAIT_LIMIT="0", RELEASE_EXECUTION_LIMIT="30")
     assert tagged(path) and row["state"] == "done"
     for mode in ("running", "afterlost", "late"):
@@ -1090,7 +1092,7 @@ def executing():
         ENV["MODE"] = "success"
         assert cli("run", plan_id)["ok"]
     assert not calls(["gh", "run", "cancel"])
-    assert len(calls(["gh", "workflow", "run"])) == 5
+    assert len(calls(["gh", "workflow", "run"])) == 6
 
 
 def dispatch_adoption():

@@ -176,7 +176,7 @@ elif args[:2] == ["run", "view"]:
                 or (mode in ("afterlost", "retry") and len(data["runs"]) == 1)):
             outcome = "cancelled" if mode == "cancelled" else "failure"
             run.update(status="completed", conclusion=outcome)
-        elif mode == "slow" and run["status"] == "queued":
+        elif mode in ("slow", "warming") and run["status"] == "queued":
             run["status"] = "in_progress"
         elif mode in ("busy", "running", "afterlost", "cancelpeer", "late"):
             run["status"] = "in_progress"
@@ -191,6 +191,9 @@ elif args[:2] == ["run", "view"]:
 elif args[0] == "api":
     path = args[1]
     if "/actions/runs/" in path and "/jobs" in path:
+        if mode == "warming":
+            print(json.dumps({"jobs": [], "total_count": 0}))
+            sys.exit(0)
         if mode == "unreadable":
             print(json.dumps({"jobs": jobs(), "total_count": len(jobs())}))
             sys.exit(1)

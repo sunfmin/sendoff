@@ -134,20 +134,21 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
         continue
       }
       let wait = p.step != "cancelling" && source is None && left > 0
-      if wait && status != "in_progress" {
-        self.pause("run \{id} \{status}, waiting for \{url}", left, 15)
-        continue
+      let reported = if wait && status != "in_progress" {
+        None
+      } else {
+        self.jobs(id)
       }
-      guard self.jobs(id) is Some(jobs) else {
-        raise Problem("run \{id} jobs unknown, keeping tag, inspect \{url}")
-      }
-      if jobs.running {
+      if reported is Some({ running: true, .. }) {
         self.executing(id)
         continue
       }
       if wait {
-        self.pause("run \{id} waiting for a runner", left, 15)
+        self.pause("run \{id} \{status}, waiting for \{url}", left, 15)
         continue
+      }
+      guard reported is Some(jobs) else {
+        raise Problem("run \{id} jobs unknown, keeping tag, inspect \{url}")
       }
       let shortage = if p.step == "cancelling" {
         p.runner
