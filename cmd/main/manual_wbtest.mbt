@@ -18,7 +18,7 @@ test "help reserves confirmation for the owner and gives the release contract" {
 
 ///|
 async test "release requests come from the command pages" {
-  let rewrite = "SENDOFF_WRITE_REQUEST=1 moon test --target native cmd/sendoff/manual_wbtest.mbt"
+  let rewrite = "SENDOFF_WRITE_REQUEST=1 moon test --target native cmd/main/manual_wbtest.mbt"
   let source = manual().request_source(rewrite~)
   let path = "release/request.mbt"
   if @env.get_env_var("SENDOFF_WRITE_REQUEST") == Some("1") {

@@ -4,7 +4,7 @@
 async fn scenario(name : String) -> Unit {
   let built = @process.run(
     "moon",
-    ["build", "--target", "native", "cmd/sendoff"],
+    ["build", "--target", "native", "cmd/main"],
     stdout=Collect,
     stderr=Collect,
     accepted_exit_code=_ => true,
@@ -18,7 +18,7 @@ async fn scenario(name : String) -> Unit {
     .last()
     .unwrap()
     .to_owned()
-  assert_true(exe.has_suffix("sendoff.exe"), msg=exe)
+  assert_true(exe.has_suffix("main.exe"), msg=exe)
   @scratch.with_dir("release", async fn(dir) {
     let ran = @process.run(
       "python3",

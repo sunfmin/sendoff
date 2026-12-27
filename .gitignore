@@ -1,11 +1,9 @@
 _build/
 .slimfit/out
 .mooncakes/
-# Written by the command pre-builds (scripts/version.sh).
+# Written by the command pre-build (scripts/version.sh).
 /cmd/main/version.mbt
-/cmd/sendoff/version.mbt
 # Native package interfaces written by moon check.
-/cmd/sendoff/pkg.generated.mbti
 /driver/pkg.generated.mbti
 /policy/pkg.generated.mbti
 /release/pkg.generated.mbti

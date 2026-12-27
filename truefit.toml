@@ -93,10 +93,10 @@ says = "It deploys no site and submits to no app store."
 check = ["test help reserves confirmation for the owner and gives the release contract","test unknown, duplicate and unsafe release settings are refused"]
 
 [[promise]]
-name = "independent-tool"
+name = "language-independent"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:6"
-says = "It is a tool of its own"
-check = ["test the binary reports missing tools and refuses an unconfirmed release"]
+says = "The same command releases tools written in different languages."
+check = ["test the gate checks the actual offline build and refuses a broken formula"]
 
 [[promise]]
 name = "review-batch"

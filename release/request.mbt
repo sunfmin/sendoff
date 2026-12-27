@@ -1,4 +1,4 @@
-// Generated from the manual by `SENDOFF_WRITE_REQUEST=1 moon test --target native cmd/sendoff/manual_wbtest.mbt`: never edit it by hand.
+// Generated from the manual by `SENDOFF_WRITE_REQUEST=1 moon test --target native cmd/main/manual_wbtest.mbt`: never edit it by hand.
 
 ///|
 /// A command, as data: what the binary parsed, one variant per command of
