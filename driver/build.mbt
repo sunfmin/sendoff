@@ -2,12 +2,20 @@
 let script = "packaging/release.sh"
 
 ///|
+fn tool_name(dir : String) -> String {
+  dir.split("/").to_array().last().unwrap().to_owned()
+}
+
+///|
 async fn configuration(dir : String) -> @release.Config {
   let path = "\{dir}/sendoff.toml"
   guard regular(path) else { raise Problem("missing regular sendoff.toml") }
   let config = match @release.config(@fs.read_text(path)) {
     Ok(config) => config
     Err(why) => raise Problem(why)
+  }
+  guard @release.name_ok(tool_name(dir), tap=config.publish == "tap") else {
+    raise Problem("invalid tool name, release.yml accepts [a-z0-9][a-z0-9-]*")
   }
   for file in ["gate.sh", script] {
     let path = "\{dir}/\{file}"
@@ -28,8 +36,7 @@ async fn manifest(dir : String, file : String) -> String {
 ///|
 async fn check(dir : String, tag : String?) -> @release.Answer {
   let dir = @fs.realpath(dir)
-  let repo = dir.split("/").to_array().last().unwrap().to_owned()
-  guard @release.name_ok(repo) else { raise Problem("invalid tool name") }
+  let repo = tool_name(dir)
   let config = configuration(dir)
   let mut version = "0.0.1"
   if config.version_file != "" {

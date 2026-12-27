@@ -910,5 +910,43 @@ def rejected():
     assert "private output" not in str(cli("db", "export"))
 
 
+def preflight():
+    programs()
+    invalid = checkout("bad_name")
+    assert "release.yml" in cli("check", cwd=invalid, code=1)["error"]
+    assert "release.yml" in cli("plan", "bad_name")["repositories"][0]["reason"]
+    path = checkout("good")
+    plan_id = cli("plan", "good")["id"]
+    (BIN / "codesign").unlink()
+    got = cli("run", plan_id, code=1)
+    assert "codesign" in str(got) and not tagged(path), got
+    assert not (HOME / "steps").exists() and not calls(["gh", "workflow", "run"])
+    assert "codesign" in str(cli("doctor"))
+
+
+def reject_push():
+    programs()
+    path = checkout("tool", 'version_file = "moon.mod"')
+    (path / "moon.mod").write_text('name = "tool"\nversion = "1.9.9"\n')
+    git(path, "add", "moon.mod")
+    original = commit(path, "Keep a stamp")
+    sync(path)
+    executable(remote(path) / "hooks/update", r'''
+case "$1" in refs/tags/*) test -e "$TEST_WORLD/allow" ;; esac
+''')
+    plan_id = cli("plan", "tool")["id"]
+    result = cli("run", plan_id, code=1)
+    assert "rejected the push" in str(result) and not tagged(path), result
+    assert not calls(["gh", "workflow", "run"])
+    assert git(remote(path), "rev-parse", "HEAD") == original
+    head = git(path, "rev-parse", "HEAD")
+    assert head != original and git(path, "rev-parse", "HEAD^") == original
+    (HOME / "allow").touch()
+    assert cli("run", plan_id)["ok"]
+    assert git(remote(path), "rev-parse", "HEAD") == head
+    assert git(remote(path), "rev-parse", "v1.9.10^{}") == head
+    assert (HOME / "steps").read_text().count("gate tool") == 1
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

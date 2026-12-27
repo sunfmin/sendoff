@@ -191,3 +191,13 @@ async test "a single JSON answer follows named waits on stderr, including an arm
 async test "an explicit dispatch rejection frees the unpublished tag only after checking for a late run" {
   scenario("rejected")
 }
+
+///|
+async test "missing verification tools and a name the tap refuses stop before any release work" {
+  scenario("preflight")
+}
+
+///|
+async test "a rejected tag push cannot partly publish the version commit or dispatch anything" {
+  scenario("reject_push")
+}

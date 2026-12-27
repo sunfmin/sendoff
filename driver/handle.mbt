@@ -13,6 +13,11 @@ fn database(given : String) -> String {
 async fn doctor(db : String) -> @core.Answer {
   let opened = @service.handle(Doctor, db~)
   guard opened is Doctor(_) else { return opened }
+  Doctor(findings=host_tools())
+}
+
+///|
+async fn host_tools() -> FixedArray[@core.Finding] {
   let findings = []
   let paths = @env.get_env_var("PATH").unwrap_or("").split(":").to_array()
   for
@@ -33,7 +38,7 @@ async fn doctor(db : String) -> @core.Answer {
       })
     }
   }
-  Doctor(findings=FixedArray::from_array(findings))
+  FixedArray::from_array(findings)
 }
 
 ///|

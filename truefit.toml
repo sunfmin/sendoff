@@ -150,7 +150,7 @@ check = ["test plan names each refusal, the conflicting commit and the cycle wit
 name = "two-ref-push"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:3"
 says = "`sendoff` pushes two things: the commit that sets the version, where a repository keeps it in a file, and the tag. Neither is ever forced."
-check = ["test a private publisher gets its build and version only, both signed Mac archives are checked","test two machines reach the push together and only the owner of the annotated tag publishes","test the pre-push and receive-pack checks preserve a replacement even during cleanup"]
+check = ["test a private publisher gets its build and version only, both signed Mac archives are checked","test two machines reach the push together and only the owner of the annotated tag publishes","test the pre-push and receive-pack checks preserve a replacement even during cleanup","test a rejected tag push cannot partly publish the version commit or dispatch anything"]
 
 [[promise]]
 name = "exact-pass"

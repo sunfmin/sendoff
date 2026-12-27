@@ -18,7 +18,7 @@ pub let defaults : Config = {
 }
 
 ///|
-pub fn name_ok(name : String) -> Bool {
+pub fn name_ok(name : String, tap~ : Bool = false) -> Bool {
   if name.is_empty() ||
     name.length() > 100 ||
     name.contains("..") ||
@@ -28,7 +28,8 @@ pub fn name_ok(name : String) -> Bool {
   }
   for ch in name {
     match ch {
-      'a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_' | '.' => ()
+      'a'..<='z' | '0'..<='9' | '-' => ()
+      'A'..<='Z' | '_' | '.' if !tap => ()
       _ => return false
     }
   }

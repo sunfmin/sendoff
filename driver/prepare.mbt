@@ -59,6 +59,9 @@ async fn Job::perform(self : Job) -> Unit {
     @scratch.with_dir("cleanup", async fn(work) { self.retire(work) })
     return
   }
+  if self.progress().attempts == 0 && host_tools() is [first, ..] {
+    raise Problem("\{first.finding}, \{first.fix}")
+  }
   let tree = self.validate()
   if self.progress().commit == "" {
     self.step("version")
