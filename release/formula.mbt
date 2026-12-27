@@ -39,35 +39,56 @@ pub fn template(text : String, version : String, archs : String) -> String? {
 }
 
 ///|
-pub fn archive(
-  text : String,
-  entry : Entry,
-) -> Result[(String, String), String] {
+#derive(Eq, Debug)
+pub struct Archive {
+  url : String
+  digest : String
+  archs : String
+}
+
+///|
+/// The shared workflow writes one archive. A self-publisher may serve
+/// separate native builds. Check both before letting Homebrew choose one.
+pub fn archives(text : String, entry : Entry) -> Result[Array[Archive], String] {
   guard fields(text, "version") == [entry.target] else {
     return Err("tap formula must be version \{entry.target}")
   }
-  guard fields(text, "url").get(0) is Some(url) &&
-    fields(text, "sha256").get(0) is Some(digest) &&
-    digest.length() == 64 &&
-    hex_id(digest) else {
-    return Err("missing literal macOS URL or SHA-256 in the tap formula")
-  }
-  let tap = "https://github.com/\{entry.tap()}/releases/download/\{entry.release()}/"
-  let source = "https://github.com/\{entry.slug()}/releases/download/\{entry.tag()}/"
-  let name = if url.strip_prefix(tap) is Some(name) {
-    name
+  let urls = fields(text, "url")
+  let sums = fields(text, "sha256")
+  let platforms = if entry.config.archs == "arm64" {
+    ["arm64"]
   } else if entry.config.publish == "self" &&
-    url.strip_prefix(source) is Some(name) {
-    name
+    urls.get(0) is Some(first) &&
+    first.has_suffix("-macos-arm64.tar.gz") {
+    ["arm64", "x86_64"]
   } else {
-    return Err("the formula URL is outside this release")
+    ["universal"]
   }
-  guard name_ok(name.to_owned()) &&
-    name.has_prefix("\{entry.repo}-\{entry.target}-macos-") &&
-    name.has_suffix(".tar.gz") else {
-    return Err("the formula does not name this Mac archive")
+  let found = []
+  for i, platform in platforms {
+    guard urls.get(i) is Some(url) &&
+      sums.get(i) is Some(digest) &&
+      digest.length() == 64 &&
+      hex_id(digest) else {
+      return Err("missing literal macOS URL or SHA-256 in the tap formula")
+    }
+    let tap = "https://github.com/\{entry.tap()}/releases/download/\{entry.release()}/"
+    let source = "https://github.com/\{entry.slug()}/releases/download/\{entry.tag()}/"
+    let name = if url.strip_prefix(tap) is Some(name) {
+      name
+    } else if entry.config.publish == "self" &&
+      url.strip_prefix(source) is Some(name) {
+      name
+    } else {
+      return Err("the formula URL is outside this release")
+    }
+    guard name == "\{entry.repo}-\{entry.target}-macos-\{platform}.tar.gz" else {
+      return Err("the formula does not name the \{platform} Mac archive")
+    }
+    let archs = if platform == "universal" { defaults.archs } else { platform }
+    found.push(Archive::{ url, digest, archs, })
   }
-  Ok((url, digest))
+  Ok(found)
 }
 
 ///|

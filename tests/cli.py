@@ -70,6 +70,14 @@ def project(name, config=""):
     executable(path / "packaging/release.sh", r'''
 name=${PWD##*/}
 echo "$1 $name $2" >> "$HOME/steps"
+if [ "$1" = publish ]; then
+    test "$TEST_WORLD" = "$HOME"
+    test -x "$3/$name" && test -f "$4"
+    if [ "${MODE:-}" = before ]; then echo 'private output' >&2; exit 1; fi
+    "$TEST_WORLD/bin/gh" release create "$2" -R "tools/$name" --notes-file "$4" "$3/$name"
+    case "${MODE:-}" in partial|complete) echo 'private output' >&2; exit 1;; esac
+    exit 0
+fi
 test "$1" = build
 test "$CARGO_NET_OFFLINE" = true
 test "${BROKEN:-}" != build || { echo private-diagnostic >&2; exit 1; }
@@ -434,6 +442,47 @@ def preexisting():
         assert not tagged(path) and "public" in refused["reason"], refused
         assert published(name) == data
     assert not calls(["gh", "workflow", "run"])
+
+
+def self_publish():
+    programs()
+    ENV.update(PRIVATE="quiet", MODE="split")
+    path = checkout("quiet", 'publish = "self"\nversion_file = "Cargo.toml"\n')
+    (path / "Cargo.toml").write_text('[package]\nname = "quiet"\nversion = "1.9.9"\n')
+    (path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "quiet"\nversion = "1.9.9"\n')
+    git(path, "add", "Cargo.toml", "Cargo.lock")
+    old = commit(path, "Unpublished title")
+    sync(path)
+    before = cli("plan", "quiet")
+    result = cli("run", before["id"])
+    assert result["ok"] and tagged(path), result
+    assert git(remote(path), "rev-parse", "v1.9.10^{}") == git(path, "rev-parse", "HEAD")
+    assert git(remote(path), "rev-parse", "HEAD^") == old
+    for file in ("Cargo.toml", "Cargo.lock"):
+        assert 'version = "1.9.10"' in git(remote(path), "show", "HEAD:" + file)
+    assert published("quiet")["body"] == "1.9.10"
+    assert "Unpublished title" not in str(cli("db", "export"))
+    assert not calls(["gh", "workflow"]) and not calls(["gh", "release", "edit"])
+    steps = (HOME / "steps").read_text()
+    assert steps.count("publish quiet v1.9.10") == 1, steps
+    assert "verified arm64" in steps and "verified x86_64" in steps, steps
+    assert cli("run", before["id"])["changed"] is False
+    assert (HOME / "steps").read_text().count("publish quiet v1.9.10") == 1
+
+
+def self_fail():
+    programs()
+    for mode in ("before", "partial", "complete"):
+        path = checkout(mode, 'publish = "self"')
+        ENV["MODE"] = mode
+        saved = cli("plan", mode)
+        row = cli("run", saved["id"], code=1)["repositories"][0]
+        assert tagged(path) == (mode != "before"), row
+        assert "publisher" in row["reason"] and "private output" not in row["reason"]
+        resumed = cli("run", saved["id"], code=0 if mode == "complete" else 1)
+        assert resumed["ok"] == (mode == "complete")
+        assert (HOME / "steps").read_text().count("publish " + mode) == 1
+    assert not calls(["gh", "workflow"]) and not calls(["gh", "release", "delete"])
 
 
 if __name__ == "__main__":

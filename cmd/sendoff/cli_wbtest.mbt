@@ -106,3 +106,13 @@ async test "a failed source archive stops the waiting tap and identifies the ups
 async test "a public version or a tag held by another release is never claimed even at the same commit" {
   scenario("preexisting")
 }
+
+///|
+async test "a private publisher gets its build and version only, both signed Mac archives are checked" {
+  scenario("self_publish")
+}
+
+///|
+async test "a failed publisher only loses a tag when neither source nor tap became public" {
+  scenario("self_fail")
+}

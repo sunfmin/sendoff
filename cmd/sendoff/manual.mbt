@@ -77,7 +77,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Run only when the owner asks. Recheck every checkout and origin first. If one moved, the plan is void. Plan again. On the precise version commit, run `greenlight run ./gate.sh` unless this plan records a pass. Build before pushing. The first machine to create the tag on origin owns the release. Neither push is forced.
           #|
-          #|Wait for the tap workflow or the repository's publisher. A runner shortage gets at most {const:wait} seconds per attempt and one retry. A lost reply is checked against the runs. When a dispatch may still publish, keep its tag and inspect `status` before continuing. A public version stays. Fix it in a later version.
+          #|Wait for the tap workflow or the repository's publisher. A runner shortage gets at most {const:wait} seconds per attempt and one retry. `RELEASE_WAIT_LIMIT` can shorten each attempt and `RELEASE_POLL` can shorten the interval between polls, both in seconds. A lost reply is checked against the runs. When a dispatch may still publish, keep its tag and inspect `status` before continuing. A public version stays. Fix it in a later version.
           #|
           #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install or upgrade through Homebrew on this machine and check `--version` before releasing dependents. A failure blocks those dependents. The rest continue. Progress goes to stderr.
           #|
@@ -244,6 +244,6 @@ let repository =
   #|
   #|Provide executable `packaging/release.sh build vX.Y.Z OUT`. This is also the offline check. It must need no network, credentials or tag on the host. Leave an executable `OUT/NAME` reporting `NAME X.Y.Z` on `--version` and a formula `OUT/NAME.rb` with a literal version, `url "@URL@"` and `sha256 "@SHA256@"`. Only an arm64-only formula declares `depends_on arch: :arm64`. The default publisher is the tap's `release.yml`.
   #|
-  #|With `publish = "self"` also provide `packaging/release.sh publish vX.Y.Z OUT NOTES`. Use the build output and the notes file, get credentials in the publisher itself, and publish the signed archive and formula. Return success once the formula is visible. Never overwrite an existing public artifact. Keep all other release logic in sendoff. A private repository needs this mode because the tap cannot check out its source.
+  #|With `publish = "self"` also provide `packaging/release.sh publish vX.Y.Z OUT NOTES`. Use the build output and the notes file, get credentials in the publisher itself, and publish the signed archive and formula. Return success once the formula is visible. The Mac archive is `NAME-X.Y.Z-macos-universal.tar.gz` or `NAME-X.Y.Z-macos-arm64.tar.gz` according to `archs`. A self-publisher can also supply separate `arm64` then `x86_64` archives in place of `universal`. Serve them from the tap release `NAME-vX.Y.Z` or the source release `vX.Y.Z`. Never overwrite an existing public artifact. Keep all other release logic in sendoff. A private repository needs this mode because the tap cannot check out its source.
   #|
   #|For example, `needs = ["parser"]` on its own makes the gate wait for the new parser when both appear in the batch. Run `sendoff check` in the gate.

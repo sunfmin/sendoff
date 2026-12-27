@@ -86,10 +86,11 @@ async fn Job::wait_run(self : Job, work : String) -> Unit {
 async fn Job::publish(self : Job, work : String) -> Unit {
   let e = self.entry
   let p = self.progress()
-  if p.step == "publish_failed" {
+  let seen = self.publication()
+  if p.step == "publish_failed" &&
+    !@release.formula_matches(seen.formula, e.target) {
     self.failed(work, "publisher failed", shortage=false)
   }
-  let seen = self.publication()
   let tree = self.validate()
   let facts : @policy.Evidence = {
     ours: tree.origin.tag(e.target) is Some(tag) && tag.object == p.tag_object,

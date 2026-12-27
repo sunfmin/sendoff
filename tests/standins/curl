@@ -6,5 +6,6 @@ import sys
 if "--invalid-argument" in sys.argv:
     sys.exit(2)
 source = Path(os.environ["TEST_WORLD"]) / (Path.cwd().name + ".tar.gz")
-assert sys.argv[-1].startswith("https://github.com/tools/homebrew-tap/releases/download/")
+assert sys.argv[-1].startswith(("https://github.com/tools/homebrew-tap/releases/download/",
+                               f"https://github.com/tools/{Path.cwd().name}/releases/download/"))
 Path(sys.argv[sys.argv.index("-o") + 1]).write_bytes(source.read_bytes())

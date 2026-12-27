@@ -72,6 +72,11 @@ def publish(tag):
     data.update(tag=tag, body="Default notes", version=version,
                 formula=f'class Tool < Formula\n  version "{version}"\n'
                         f'  url "{url}"\n  sha256 "{checksum}"\nend\n')
+    if mode == "split":
+        base = f"https://github.com/tools/{name}/releases/download/{tag}/{name}-{version}-macos-"
+        data["formula"] = (f'class Tool < Formula\n  version "{version}"\n' +
+                           "".join(f'  url "{base}{arch}.tar.gz"\n  sha256 "{checksum}"\n'
+                                   for arch in ("arm64", "x86_64")) + "end\n")
     save()
 
 
@@ -169,6 +174,9 @@ elif args[0] == "api":
         if mode == "unknown" and data["runs"]:
             print("private output", file=sys.stderr)
             sys.exit(1)
+        if data.get("self") and path == f'repos/tools/{name}/releases/tags/{data["self"]}':
+            print(json.dumps({"draft": False, "body": data["body"], "assets": ["archive"]}))
+            sys.exit(0)
         if mode == "source" and data["runs"] and path.startswith(f"repos/tools/{name}/"):
             print(json.dumps({"draft": False, "body": "Archive", "assets": ["command"]}))
             sys.exit(0)
@@ -177,6 +185,14 @@ elif args[0] == "api":
         print(json.dumps({"draft": False, "body": data["body"], "assets": ["archive"]}))
     else:
         sys.exit(2)
+elif args[:2] == ["release", "create"]:
+    assert args[3:6] == ["-R", "tools/" + name, "--notes-file"]
+    assert "self" not in data
+    if mode != "partial":
+        publish(args[2])
+        data.pop("tag")
+    data.update(self=args[2], body=Path(args[6]).read_text())
+    save()
 elif args[:2] == ["release", "edit"]:
     assert args[2:6] == [name + "-" + data["tag"], "-R", tap, "--notes-file"]
     data["body"] = Path(args[6]).read_text()

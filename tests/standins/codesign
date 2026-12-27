@@ -1,7 +1,10 @@
 #!/bin/sh
 set -eu
 case $1 in
---verify) test "$2" = --strict && test -f "$3" ;;
+--verify)
+    test "$2" = --strict && test -f "$3" || exit 1
+    echo "verified ${3##*/signed-}" >> "$HOME/steps"
+    ;;
 -dv)
     test "$2" = --verbose=4 && test -f "$3"
     echo 'Authority=Developer ID Application: Fixture' >&2

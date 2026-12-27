@@ -1,4 +1,8 @@
 #!/bin/sh
 set -eu
 [ "$1" = -archs ] && [ -f "$2" ] || exit 1
-echo "${TEST_ARCHS:-x86_64 arm64}"
+case "$2" in
+*/signed-arm64) echo arm64 ;;
+*/signed-x86_64) echo x86_64 ;;
+*) echo "${TEST_ARCHS:-x86_64 arm64}" ;;
+esac

@@ -2,10 +2,24 @@
 async fn Job::verify(self : Job, work : String) -> Unit {
   self.step("verify")
   let e = self.entry
-  let (url, digest) = match @release.archive(self.formula(), e) {
-    Ok(pair) => pair
+  let archives = match @release.archives(self.formula(), e) {
+    Ok(archives) => archives
     Err(why) => raise Problem(why)
   }
+  for artifact in archives {
+    self.verify_archive(work, artifact)
+  }
+}
+
+///|
+async fn Job::verify_archive(
+  self : Job,
+  work : String,
+  artifact : @release.Archive,
+) -> Unit {
+  let e = self.entry
+  let url = artifact.url
+  let digest = artifact.digest
   let archive = "\{work}/macos.tar.gz"
   output(
     self.dir,
@@ -32,9 +46,9 @@ async fn Job::verify(self : Job, work : String) -> Unit {
   guard unpacked.exit_code == 0 else {
     raise Problem("the archive does not contain \{e.repo}")
   }
-  let binary = "\{work}/signed"
+  let binary = "\{work}/signed-\{artifact.archs}"
   @fs.write_binary(binary, unpacked.stdout_binary(), permission=0o700)
-  architecture(self.dir, binary, e.config.archs)
+  architecture(self.dir, binary, artifact.archs)
   let details = invoke(
     self.dir,
     "codesign",
