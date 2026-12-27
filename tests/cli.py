@@ -999,7 +999,7 @@ def progress():
 def rejected():
     programs()
     path, row, plan_id = trial("rejected", "rejected", RELEASE_WAIT_LIMIT="0")
-    assert not tagged(path) and "rejected" in row["reason"], row
+    assert not tagged(path) and row["reason"] == "GitHub rejected the release.yml dispatch", row
     assert not cli("run", plan_id, code=1)["changed"]
     accepted, row, _ = trial("accepted", "accepted", 0)
     assert tagged(accepted) and row["run"] == "9000000001"
