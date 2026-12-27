@@ -41,3 +41,14 @@ faults = ["bad-option"]
 name = "reject-unknown-option-before-a-request"
 fault = "bad-option"
 args = ["repo", "view", "--invalid-argument"]
+
+[[standin]]
+name = "greenlight"
+run = ["tests/standins/greenlight"]
+real = ["greenlight"]
+faults = ["bad-option"]
+
+[[standin.case]]
+name = "refuse-invalid-invocation"
+fault = "bad-option"
+args = ["run", "--invalid-argument"]

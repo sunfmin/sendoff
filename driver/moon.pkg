@@ -4,10 +4,12 @@ import {
   "sendoff/core",
   "sendoff/db",
   "sendoff/release",
+  "sendoff/policy",
   "sendoff/service",
   "sendoff/scratch",
   "moonbitlang/core/async/process",
   "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
 }

@@ -1,0 +1,203 @@
+///|
+priv struct Job {
+  store : @db.Store
+  batch : @release.Batch
+  entry : @release.Entry
+  dir : String
+  index : Int32
+}
+
+///|
+fn Job::progress(self : Job) -> @release.Progress {
+  self.batch.progress[self.index]
+}
+
+///|
+/// Commit each transition and its change record together. No transaction
+/// spans an external command. A concurrent status sees the step we await.
+fn Job::record(self : Job, progress : @release.Progress) -> Unit raise {
+  let before = self.progress()
+  if before == progress {
+    return
+  }
+  let id = self.batch.id
+  let repo = self.entry.repo
+  let value = ToJson::to_json(progress)
+  self.store.write(dry_run=false, tx => {
+    tx.execute(
+      (
+        #|INSERT INTO progress(plan_id,repo,progress) VALUES (?,?,?)
+        #|ON CONFLICT(plan_id,repo) DO UPDATE SET progress=excluded.progress
+      ),
+      [Text(id), Text(repo), Text(value.stringify())],
+    )
+    tx.change(
+      kind="progress",
+      id="\{id}/\{repo}",
+      from=if before.state == "planned" {
+        None
+      } else {
+        Some(ToJson::to_json(before))
+      },
+      to=Some(value),
+    )
+  })
+  |> ignore
+  self.batch.progress[self.index] = progress
+}
+
+///|
+async fn Job::say(self : Job, message : String) -> Unit {
+  @stdio.stderr.text.write(
+    "\{self.entry.repo} v\{self.entry.target}  \{message}\n",
+  ) catch {
+    _ => ()
+  }
+}
+
+///|
+async fn Job::step(self : Job, step : String) -> Unit {
+  self.record({
+    ..self.progress(),
+    step,
+    state: "running",
+    reason: "",
+    runner: false,
+  })
+  self.say(step)
+}
+
+///|
+priv suberror Moved {
+  Moved(String)
+}
+
+///|
+async fn Job::validate(self : Job) -> Checkout {
+  let e = self.entry
+  let p = self.progress()
+  let tree = checkout(self.batch.plan.root, e.repo)
+  let remote = tree.origin
+  let base = remote.latest(except=e.target)
+  let tag = remote.tag(e.target)
+  let expected = if p.commit == "" { e.head } else { p.commit }
+  let resuming_version = p.step == "version" && tree.head == e.head
+  let own_tag = tag is Some(t) &&
+    t.object == p.tag_object &&
+    t.commit == expected
+  let change = @policy.drift(
+    identity=tree.owner == e.owner && tree.private_repo == e.private_repo,
+    branch=tree.branch == e.branch && remote.branch == e.branch,
+    clean=!tree.dirty,
+    head=tree.head == expected || resuming_version,
+    origin=remote.head == e.head ||
+      (p.tag_object != "" && remote.head == expected),
+    tag=own_tag || (tag is None && p.attempts == 0),
+    history=base.version == e.previous && base.commit == e.base,
+  )
+  let why = match change {
+    Stable => return tree
+    Repository => "origin identity or visibility changed"
+    Branch => "branch changed, expected \{e.branch}"
+    Dirty => "checkout is dirty"
+    Head => "HEAD moved from \{expected} to \{tree.head}"
+    Origin => "origin/\{e.branch} moved to \{remote.head}"
+    Tag =>
+      match tag {
+        None => "origin lost v\{e.target}"
+        Some(t) =>
+          "origin's v\{e.target} is held at \{t.commit} by another release"
+      }
+    History => "base tag changed to v\{base.version} at \{base.commit}"
+  }
+  raise Moved("\{e.repo}: \{why}")
+}
+
+///|
+fn void_plan(jobs : FixedArray[Job], why : String) -> Unit raise {
+  for job in jobs {
+    let p = job.progress()
+    if p.state != "done" && p.state != "refused" {
+      job.record({ ..p, state: "void", reason: why, })
+    }
+  }
+}
+
+///|
+async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
+  let entries = batch.plan.repositories
+  let jobs : FixedArray[Job] = entries.mapi((index, entry) => {
+    store,
+    batch,
+    entry,
+    index,
+    dir: "\{batch.plan.root}/\{entry.repo}",
+  })
+  let before = batch.progress.copy()
+  let report = () => {
+    batch.report(run=true, preview=false, changed=before != batch.progress)
+  }
+  // A killed invalidation is finished before any local or remote effect.
+  for p in before {
+    if p.state == "void" {
+      void_plan(jobs, p.reason)
+      return report()
+    }
+  }
+  let ready = FixedArray::make(jobs.length(), false)
+  let unavailable = FixedArray::make(jobs.length(), false)
+  for job in jobs {
+    if job.progress().state is ("refused" | "done") {
+      continue
+    }
+    try job.validate() |> ignore catch {
+      Moved(why) => {
+        void_plan(jobs, why)
+        return report()
+      }
+      error => {
+        let reason = match error {
+          Problem(why) => why
+          _ => "could not read checkout or origin"
+        }
+        unavailable[job.index] = true
+        job.record({ ..job.progress(), state: "failed", reason, })
+      }
+    }
+  }
+  for i, job in jobs {
+    let p = job.progress()
+    if p.state == "refused" || unavailable[i] {
+      continue
+    }
+    if p.state == "done" {
+      ready[i] = true
+      continue
+    }
+    if job.entry.blocker(entries, ready) is Some(name) {
+      job.record({ ..p, state: "blocked", reason: "waiting for \{name}", })
+      continue
+    }
+    try {
+      job.perform()
+      ready[i] = job.progress().state == "done"
+    } catch {
+      Moved(why) => {
+        void_plan(jobs, why)
+        break
+      }
+      Problem(why) => {
+        job.say(why)
+        job.record({ ..job.progress(), state: "failed", reason: why, })
+      }
+      @db.Failed(why) => raise @db.Failed(why)
+      _ =>
+        job.record({
+          ..job.progress(),
+          state: "failed",
+          reason: "cannot finish this step, check the host and retry",
+        })
+    }
+  }
+  report()
+}

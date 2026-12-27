@@ -31,3 +31,20 @@ test "only the package or workspace version changes" {
     None,
   )
 }
+
+///|
+test "a version commit leaves pinned registry dependencies alone" {
+  let lock =
+    #|version = 4
+    #|[[package]]
+    #|name = "tool"
+    #|version = "1.0.0"
+    #|
+    #|[[package]]
+    #|name = "other"
+    #|version = "1.0.0"
+    #|source = "registry"
+  let changed = @release.lock_versions(lock, "1.0.0", "2.0.0")
+  assert_true(changed.contains("name = \"tool\"\nversion = \"2.0.0\""))
+  assert_true(changed.contains("name = \"other\"\nversion = \"1.0.0\""))
+}

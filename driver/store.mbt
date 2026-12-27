@@ -68,11 +68,23 @@ async fn saved_batch(
 ) -> @release.Answer {
   let store = @db.open(db, migrations=@core.migrations)
   defer store.close()
+  if run && !preview {
+    let lock = @fs.open(
+      db + ".run.lock",
+      mode=ReadWrite,
+      create_mode=OpenOrCreate,
+    )
+    defer lock.close()
+    guard lock.try_lock(Exclusive) else {
+      return @release.refuse(Busy, "a release is already running")
+    }
+    guard load(store, id) is Some(batch) else {
+      return @release.refuse(UnknownPlan, "no matching plan in this store")
+    }
+    return execute(store, batch)
+  }
   guard load(store, id) is Some(batch) else {
     return @release.refuse(UnknownPlan, "no matching plan in this store")
-  }
-  if run && !preview {
-    return @release.refuse(Unavailable, "release not started")
   }
   batch.report(run~, preview~, changed=false)
 }

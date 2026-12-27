@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+if [ "$*" = "run --invalid-argument" ]; then exit 2; fi
+test "$1" = run && test "$2" = --dir && test "$3" = "$PWD" && test "$4" = ./gate.sh
+echo "gate ${PWD##*/} $(git rev-parse HEAD)" >> "$HOME/steps"
+if [ "${RED:-}" = "${PWD##*/}" ]; then
+    echo "private gate output" >&2
+    exit 1
+fi
+if [ "${DIRTY:-}" = "${PWD##*/}" ]; then echo "drift" > changed; fi
+echo '{"ok":true}'

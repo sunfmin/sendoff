@@ -241,5 +241,44 @@ def private_plan():
     assert "Internal change" not in str(plan) + str(cli("db", "export"))
 
 
+def void():
+    programs()
+    checkout("first")
+    second = checkout("second")
+    saved = cli("plan", "first", "second")
+    head = commit(second, "After confirmation")
+    sync(second)
+    answer = cli("run", saved["id"], code=1)
+    assert all(row["state"] == "void" for row in answer["repositories"]), answer
+    assert head in str(answer) and "second" in str(answer)
+    assert not (HOME / "steps").exists()
+    assert cli("status")["repositories"] == answer["repositories"]
+    assert cli("run", saved["id"], code=1)["changed"] is False
+    assert cli("plan", "first", "second")["id"] != saved["id"]
+
+
+def gate():
+    programs()
+    path = checkout("alpha", 'version_file = "VERSION"')
+    (path / "VERSION").write_text("1.9.9\n")
+    git(path, "add", "VERSION")
+    before = commit(path, "Start tracking a stamp")
+    sync(path)
+    ENV["RED"] = "alpha"
+    saved = cli("plan", "alpha")
+    answer = cli("run", saved["id"], code=1)
+    row = answer["repositories"][0]
+    assert row["state"] == "failed" and "gate" in row["reason"], row
+    assert "private gate output" not in str(answer) + str(cli("db", "export"))
+    head = git(path, "rev-parse", "HEAD")
+    assert head != before and git(path, "rev-parse", "HEAD^") == before
+    assert git(path, "show", "HEAD:VERSION") == "1.9.10"
+    assert git(path, "status", "--porcelain") == ""
+    assert (HOME / "steps").read_text().strip() == "gate alpha " + head
+    assert git(remote(path), "rev-parse", "HEAD") == before
+    assert git(remote(path), "tag", "--list") == "v1.9.9"
+    assert "workflow" not in (HOME / "calls").read_text()
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

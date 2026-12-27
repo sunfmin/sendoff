@@ -56,3 +56,13 @@ async test "plan names each refusal, the conflicting commit and the cycle withou
 async test "a private plan cannot put commit titles in notes or the store" {
   scenario("private_plan")
 }
+
+///|
+async test "a moved checkout voids confirmation before any gate or push" {
+  scenario("void")
+}
+
+///|
+async test "a failing gate is on the exact version commit and prevents every push" {
+  scenario("gate")
+}

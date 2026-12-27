@@ -32,3 +32,24 @@ pub fn stamp(file : String, text : String, to : String) -> (String, String)? {
   }
   current.map(v => (v, lines.join("\n")))
 }
+
+///|
+pub fn lock_versions(
+  text : String,
+  previous : String,
+  target : String,
+) -> String {
+  let blocks = text
+    .split("[[package]]")
+    .map(block => block.to_owned())
+    .collect()
+  for i, block in blocks {
+    if i > 0 && !block.contains("\nsource = ") {
+      blocks[i] = block.replace_all(
+        old="\nversion = \"\{previous}\"",
+        new="\nversion = \"\{target}\"",
+      )
+    }
+  }
+  blocks.join("[[package]]")
+}
