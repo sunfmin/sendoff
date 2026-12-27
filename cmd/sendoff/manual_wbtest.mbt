@@ -1,0 +1,28 @@
+///|
+test "help reserves confirmation for the owner and gives the release contract" {
+  let pages = manual()
+  @help.check(pages)
+  let all = pages.manual()
+  for
+    word in [
+      "only when the owner asks", "sendoff plan", "sendoff run", "sendoff status",
+      "sendoff check", "sendoff doctor", "sendoff.toml", "packaging/release.sh build",
+      "packaging/release.sh publish", "private", "next patch", "greenlight", "fix",
+      "no daemon",
+    ] {
+    assert_true(all.contains(word), msg=word)
+  }
+  assert_false(all.contains("{const:"))
+  assert_false(all.contains("deploy"))
+}
+
+///|
+async test "release requests come from the command pages" {
+  let rewrite = "SENDOFF_WRITE_REQUEST=1 moon test --target native cmd/sendoff/manual_wbtest.mbt"
+  let source = manual().request_source(rewrite~)
+  let path = "release/request.mbt"
+  if @env.get_env_var("SENDOFF_WRITE_REQUEST") == Some("1") {
+    @fs.write_text(path, source)
+  }
+  assert_true(@fs.exists(path) && @fs.read_text(path) == source, msg=rewrite)
+}

@@ -1,0 +1,10 @@
+supported_targets = "+native"
+
+import {
+  "sendoff/core",
+  "sendoff/db",
+  "sendoff/release",
+  "sendoff/service",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+}

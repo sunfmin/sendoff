@@ -1,0 +1,249 @@
+///|
+enum Command {
+  Plan
+  Run
+  Status
+  Check
+  Doctor
+  Changes
+  Db
+  Help
+}
+
+///|
+let agent = "On the owner's request"
+
+///|
+let read = "Inspection"
+
+///|
+fn plan_id(required~ : Bool) -> @help.Arg {
+  @help.Arg::positional(
+    "id",
+    help="The id returned by `sendoff plan` on this machine.",
+    required~,
+    field=if required { Text } else { Optional(Text) },
+  )
+}
+
+///|
+impl @help.Command for Command with fn help(self) {
+  match self {
+    Plan =>
+      @help.CommandHelp::new(
+        "plan",
+        group=agent,
+        text=(
+          #|Read checkouts and their origins, then save exactly what the owner will confirm.
+          #|
+          #|Give names in one directory, for example `sendoff plan editor parser@2.0.0`. An extra name is shorthand for `--also NAME`. The highest numeric `vX.Y.Z` tag on origin is the base. Choose the next patch by default, starting at `0.0.1`. A supplied version must be newer. Fetch missing history yourself. No checkout, tag, workflow or installation changes here.
+          #|
+          #|Read [the repository contract](help:repository) first. Order follows `needs` among the requested tools. Other prerequisites must already be available to their gates. A cycle, a missing file, changes in the checkout, a conflicting tag, an unexpected branch, a different origin tip or no new commits leave a reason beside the repository. Inspect every refusal before confirming. Independent entries can still run.
+          #|
+          #|The answer gives the id, whether the store changed, the order and every repository. `from` is empty before the first release. Commit titles are the notes in oldest-first order. For a private repository only ids are read and the notes contain the version alone. Repeating an unchanged plan returns the same id. Saved plans are an audit record and have no undo.
+          #|
+          #|`{"id":"…","changed":true,"undo":null,"irreversible":"…","order":["parser"],"repositories":[{"repo":"parser","from":"1.9.9","to":"2.0.0","head":"…","commits":[{"id":"…","title":"Read tabs"}],"notes":"Read tabs","needs":[],"reason":""}]}`
+        ),
+        args=[
+          @help.Arg::positional(
+            "repo",
+            help="A name or name@X.Y.Z.",
+            field=Text,
+          ),
+          @help.Arg::option(
+            "also",
+            help="Another name or name@X.Y.Z.",
+            repeatable=true,
+            field=List(Text),
+          ),
+          @help.Arg::option(
+            "root",
+            help="Directory containing the checkouts. Defaults to ~/Developments.",
+            field=Optional(Text),
+          ),
+          @help.Arg::flag(
+            "dry-run",
+            help="Read the same facts without saving a plan.",
+            field=Switch,
+          ),
+        ],
+      )
+    Run =>
+      @help.CommandHelp::new(
+        "run",
+        group=agent,
+        text=(
+          #|Confirm an id to release the planned versions, or continue that run after an interruption.
+          #|
+          #|Run only when the owner asks. Recheck every checkout and origin first. If one moved, the plan is void. Plan again. On the precise version commit, run `greenlight run ./gate.sh` unless this plan records a pass. Build before pushing. The first machine to create the tag on origin owns the release. Neither push is forced.
+          #|
+          #|Wait for the tap workflow or the repository's publisher. A runner shortage gets at most {const:wait} seconds per attempt and one retry. A lost reply is checked against the runs. When a dispatch may still publish, keep its tag and inspect `status` before continuing. A public version stays. Fix it in a later version.
+          #|
+          #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install or upgrade through Homebrew on this machine and check `--version` before releasing dependents. A failure blocks those dependents. The rest continue. Progress goes to stderr.
+          #|
+          #|The result lists each repository's version, state, step, reason and workflow run id when known. `ok` is false if any failed, was refused or was blocked. A release is irreversible.
+          #|
+          #|`{"id":"…","changed":true,"ok":true,"undo":null,"irreversible":"…","repositories":[{"repo":"parser","version":"2.0.0","state":"done","step":"installed","reason":"","run":"42"}]}`
+        ),
+        args=[
+          plan_id(required=true),
+          @help.Arg::flag(
+            "dry-run",
+            help="Preview the stored order and progress. No gate, network or release.",
+            field=Switch,
+          ),
+        ],
+      )
+    Status =>
+      @help.CommandHelp::new(
+        "status",
+        group=read,
+        text=(
+          #|Read one plan's saved progress, by default the most recent plan.
+          #|
+          #|No network or release. Each repository has its version, state (`planned`, `running`, `done`, `failed`, `blocked`, `void` or `refused`), last step, reason and run id. `cursor` follows the change log. An unknown id is refused. Only `run` refreshes remote facts.
+          #|
+          #|`{"id":"…","cursor":"2","repositories":[{"repo":"parser","version":"2.0.0","state":"running","step":"gate","reason":"","run":""}]}`
+        ),
+        args=[plan_id(required=false)],
+      )
+    Check =>
+      @help.CommandHelp::new(
+        "check",
+        group=read,
+        text=(
+          #|Run the offline [repository contract](help:repository) in a tool's gate.
+          #|
+          #|Read the local file and execute its build in the checkout with a temporary output directory. Use a trusted checkout with dependencies already present. This command uses no store, git remote, publisher, signing key or network service. A broken contract exits {const:failed} with a fault and its fix.
+          #|
+          #|`{"repo":"parser","version":"2.0.0","archs":"arm64","publish":"tap","needs":[],"ok":true}`
+        ),
+        args=[
+          @help.Arg::positional(
+            "dir",
+            help="Repository directory, by default here.",
+            required=false,
+            field=Optional(Text),
+          ),
+          @help.Arg::option(
+            "tag",
+            help="Build vX.Y.Z. Defaults to the file's version, otherwise v0.0.1.",
+            field=Optional(Text),
+          ),
+        ],
+      )
+    Doctor =>
+      @help.CommandHelp::new(
+        "doctor",
+        group=read,
+        text=(
+          #|Check local release tools and open the store on this Mac.
+          #|
+          #|No network or release. A usable store is migrated if needed. Check that `gh` is already signed in separately. Each finding gives a fix. An empty list means the commands were found.
+          #|
+          #|`{"findings":[{"finding":"gh is missing","fix":"install gh and put it on PATH"}]}`
+        ),
+      )
+    Changes =>
+      @help.CommandHelp::new(
+        "changes",
+        group=read,
+        text=(
+          #|Read the store's changes in cursor order.
+          #|
+          #|An expired cursor requires a fresh status. Each change includes its cursor, time, kind, id and previous and new values (`from` and `to`). `{"changes":[],"cursor":"0"}`
+        ),
+        args=[
+          @help.Arg::option(
+            "since",
+            help="Cursor from status or changes. Omit for all retained changes.",
+            field=Optional(Text),
+          ),
+        ],
+        json=true,
+      )
+    Db =>
+      @help.CommandHelp::new(
+        "db",
+        group=read,
+        text=(
+          #|Read the whole local store.
+          #|
+          #|`sendoff db export` gives the schema version and table rows. `{"version":1,"tables":{"plans":[],"progress":[]}}`
+        ),
+        args=[
+          @help.Arg::positional("verb", help="What to read.", values=[
+            ("export", "Every table as JSON."),
+          ]),
+        ],
+        json=true,
+      )
+    Help =>
+      @help.CommandHelp::new(
+        "help",
+        group="Reference",
+        text="Read a topic, or the whole manual with `help all`.",
+        args=[
+          @help.Arg::positional("topic", help="Topic or all.", required=false),
+        ],
+        request=false,
+      )
+  }
+}
+
+///|
+fn manual() -> @help.Help[Command] {
+  @help.Help::new(
+    @core.binary,
+    text=(
+      #|Release command-line tools through a Homebrew tap in dependency order.
+      #|
+      #|There is no daemon. An agent must release only when the owner asks. This program cannot distinguish the owner from an agent. Read `sendoff <command> --help` before first use. Start with `sendoff doctor`, then `sendoff plan <repo>...`. Review its commits, versions, refusals and order before `sendoff run <id>`.
+      #|
+      #|Use a Mac with git, an authenticated gh, Homebrew, greenlight and the developer tools. This machine stores plans and progress in SQLite at `$XDG_DATA_HOME/sendoff/sendoff.db` (under `~/.local/share` by default). Opening the store migrates it.
+      #|
+      #|One answer on stdout in words or one object with `--json`. Help is Markdown. A refusal gives an error and a fix for each fault, `{"error":"…","faults":[{"code":"…","message":"…","fix":"…"}]}`. A plan can report refusals and still exit zero. A failed check or batch exits {const:failed}. A runner shortage alone exits {const:runner}. Store and usage errors have their own nonzero codes.
+      #|
+      #|{table:refusal}
+      #|
+      #|{table:release}
+    ),
+    args=[
+      @help.Arg::option(
+        "db",
+        help="Path to this machine's SQLite store.",
+        env="SENDOFF_DB",
+      ),
+    ],
+    commands=[Plan, Run, Status, Check, Doctor, Changes, Db, Help],
+  )
+  .topic(@help.Topic::new("repository", repository))
+  .table("refusal", @core.Refusal::all())
+  .table("release", @release.Fault::all())
+  .constant("wait", @policy.RUNNER_SECONDS)
+  .constant("failed", @release.FAILED)
+  .constant("runner", @release.NO_RUNNER)
+  .constant("universal", @release.defaults.archs)
+  .constant("publisher", @release.defaults.publish)
+}
+
+///|
+let repository =
+  #|A tool opts in with a tracked `sendoff.toml` at the checkout root.
+  #|
+  #|An empty file takes all defaults. Use just the exceptions. Write one key per line, quoted literal strings without escapes, comments with `#` and lists of quoted names. Unknown or repeated keys fail. The complete set follows.
+  #|
+  #|```toml
+  #|needs = []                   # tools the gate uses
+  #|archs = "{const:universal}"      # or "arm64"
+  #|version_file = ""            # or "VERSION", "moon.mod", "Cargo.toml"
+  #|publish = "{const:publisher}"              # or "self"
+  #|```
+  #|
+  #|Use the repository name for the directory, command and formula. The tap is `OWNER/homebrew-tap` under the same GitHub owner as origin. The gate is executable `./gate.sh`. By default the build stamps the tag. A plain `VERSION` contains X.Y.Z alone. A manifest has one quoted `version` assignment at top level or under Cargo's package or workspace.package. A tracked Cargo.lock is updated offline.
+  #|
+  #|Provide executable `packaging/release.sh build vX.Y.Z OUT`. This is also the offline check. It must need no network, credentials or tag on the host. Leave an executable `OUT/NAME` reporting `NAME X.Y.Z` on `--version` and a formula `OUT/NAME.rb` with a literal version, `url "@URL@"` and `sha256 "@SHA256@"`. Only an arm64-only formula declares `depends_on arch: :arm64`. The default publisher is the tap's `release.yml`.
+  #|
+  #|With `publish = "self"` also provide `packaging/release.sh publish vX.Y.Z OUT NOTES`. Use the build output and the notes file, get credentials in the publisher itself, and publish the signed archive and formula. Return success once the formula is visible. Never overwrite an existing public artifact. Keep all other release logic in sendoff. A private repository needs this mode because the tap cannot check out its source.
+  #|
+  #|For example, `needs = ["parser"]` on its own makes the gate wait for the new parser when both appear in the batch. Run `sendoff check` in the gate.

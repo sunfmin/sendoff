@@ -1,6 +1,9 @@
 import {
+  "sendoff/help",
   "sendoff/policy",
   "moonbitlang/core/json",
 }
 
 proof_enabled = true
+
+formatter(ignore: [ "request.mbt" ])
