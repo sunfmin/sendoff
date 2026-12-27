@@ -51,3 +51,18 @@ test "only an explicit permanent rejection is evidence against an accepted dispa
     assert_false(@release.rejected(error))
   }
 }
+
+///|
+test "missing job fields and unfinished conclusions do not prove a release failed" {
+  let incomplete =
+    #|[{"databaseId":10,"displayTitle":"cli v1.2.3","status":"completed","conclusion":""}]
+  assert_true(@release.runs(incomplete, "cli v1.2.3") is None)
+  let zero =
+    #|{"total_count":1,"jobs":[{"id":86,"conclusion":"failure","runner_id":0,"steps":[]}]}
+  let jobs = @release.jobs(zero).unwrap().0
+  assert_true(jobs.unstarted && !jobs.red)
+  assert_true(@release.jobs(zero.replace_all(old="[]", new="null")) is None)
+  assert_true(
+    @release.jobs(zero.replace_all(old="\"failure\"", new="{}")) is None,
+  )
+}

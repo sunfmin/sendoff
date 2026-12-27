@@ -73,7 +73,7 @@ pub fn runs(text : String, title : String) -> Runs? {
       active = true
     } else if conclusion is String("success") {
       success = true
-    } else if !(conclusion is String(_)) {
+    } else if !(conclusion is String(outcome) && outcome != "") {
       return None
     }
     if after(id, newest) {
@@ -121,6 +121,7 @@ pub fn jobs(text : String) -> (@policy.Jobs, Array[String])? {
         ..
       } &&
       decimal(id) &&
+      result is (Null | String(_)) &&
       runner is (Null | Number(_)) else {
       return None
     }

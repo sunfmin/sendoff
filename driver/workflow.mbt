@@ -61,7 +61,7 @@ async fn Job::jobs(self : Job, slug : String, id : String) -> @policy.Jobs? {
     "api",
     "repos/\{slug}/actions/runs/\{id}/jobs?per_page=100",
     "--jq",
-    "{total_count,jobs:[.jobs[]|{id,runner_id,conclusion,steps:[.steps[]? | {}]}]}",
+    "{total_count,jobs:[.jobs[]|{id,runner_id,conclusion,steps:(.steps|if type == \"array\" then map({}) else null end)}]}",
   ]) catch {
     _ => return None
   }
