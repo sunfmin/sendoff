@@ -95,9 +95,11 @@ if args[:2] == ["repo", "view"]:
                           defaultBranchRef={"name": os.getenv("DEFAULT", "main")})))
 elif args[:2] == ["run", "list"]:
     assert "--json" in args and "-R" in args
+    if os.getenv("STOP_AT") == "publish_failed" and f"publish {name} " in (home / "steps").read_text():
+        stop_at("publish_failed")
     if "--branch" in args:
         assert args[args.index("-R") + 1] == f"tools/{name}"
-        archive_runs = []
+        archive_runs = data.get("source_runs", [])
         source = os.getenv("SOURCE", "")
         if (mode in ("sourcebuild", "ongoing") or source) and data["runs"]:
             archive_runs.append(dict(databaseId=10000000010,
@@ -176,7 +178,7 @@ elif args[:2] == ["run", "view"]:
                 or (mode in ("afterlost", "retry") and len(data["runs"]) == 1)):
             outcome = "cancelled" if mode == "cancelled" else "failure"
             run.update(status="completed", conclusion=outcome)
-        elif mode in ("slow", "warming") and run["status"] == "queued":
+        elif mode in ("slow", "warming", "starting") and run["status"] == "queued":
             run["status"] = "in_progress"
         elif mode in ("busy", "running", "afterlost", "cancelpeer", "late"):
             run["status"] = "in_progress"
@@ -239,7 +241,7 @@ elif args[0] == "api":
             sys.exit(0)
         if not data.get("tag") or path != f'repos/{tap}/releases/tags/{name}-{data["tag"]}':
             missing()
-        print(json.dumps({"draft": False, "body": data["body"], "assets": ["archive"]}))
+        print(json.dumps({"draft": mode == "draft", "body": data["body"], "assets": ["archive"]}))
     else:
         sys.exit(2)
 elif args[:2] == ["release", "create"]:

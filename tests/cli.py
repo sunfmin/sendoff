@@ -546,6 +546,11 @@ def protect():
     assert "brew" not in (HOME / "steps").read_text()
 
 
+def source_run(conclusion):
+    return dict(databaseId=8000000001, displayTitle="release v1.9.10",
+                status="completed" if conclusion else "queued", conclusion=conclusion)
+
+
 def source_failure():
     programs()
     path, row, _ = trial("sourcebuild", "sourcebuild", RELEASE_WAIT_LIMIT="20")
@@ -554,6 +559,13 @@ def source_failure():
     assert len(calls(["gh", "run", "cancel"])) == 1
     assert len(calls(["gh", "workflow", "run"])) == 1
     assert len(calls(["gh", "run", "view"])) == 2
+    old = dict(runs=[], source_runs=[source_run("failure")])
+    (HOME / "healthy.json").write_text(json.dumps(old))
+    path, row, _ = trial("healthy", "starting", 0)
+    assert tagged(path) and row["state"] == "done", row
+    assert len(calls(["gh", "run", "view"])) == 4
+    assert len(calls(["gh", "run", "cancel"])) == 1
+    assert len(calls(["gh", "workflow", "run"])) == 2
 
 
 def preexisting():
@@ -569,6 +581,9 @@ def preexisting():
     assert not (HOME / "steps").exists()
     for name, data in [
         ("published", {"tag": "v1.9.10", "body": "A public version", "runs": []}),
+        ("archive", {"self": "v1.9.10", "body": "Archive", "runs": []}),
+        ("building", {"source_runs": [source_run("")], "runs": []}),
+        ("built", {"source_runs": [source_run("success")], "runs": []}),
         ("newer", {"formula": 'version "1.10.0"\n', "runs": []}),
         ("malformed", {"formula": "missing version", "runs": []}),
         ("busy", {"runs": [{"databaseId": 7, "displayTitle": "busy v1.9.10",
@@ -580,6 +595,26 @@ def preexisting():
         assert not tagged(path) and "public" in refused["reason"], refused
         assert published(name) == data
     assert not calls(["gh", "workflow", "run"])
+    # The tag itself can start the source build. The same evidence now
+    # rules out a second source upload but permits the first tap dispatch.
+    pause_points()
+    for name, config, code in [("own", 'publish = "self"', 1), ("tap", "", 0)]:
+        path = checkout(name, config)
+        push_points(path)
+        plan_id = cli("plan", name)["id"]
+        interrupt(plan_id, "tagged", "tag")
+        oid = git(remote(path), "rev-parse", "v1.9.10")
+        archive = dict(runs=[], self="v1.9.10", body="Archive")
+        (HOME / (name + ".json")).write_text(json.dumps(archive))
+        row = cli("run", plan_id, code=code)["repositories"][0]
+        assert git(remote(path), "rev-parse", "v1.9.10") == oid
+        if code:
+            assert row["state"] == "failed" and "cannot republish" in row["reason"], row
+            assert published(name) == archive and "publish own" not in (HOME / "steps").read_text()
+        else:
+            assert row["state"] == "done" and len(published(name)["runs"]) == 1, row
+    assert not calls(["gh", "release", "create"])
+    assert len(calls(["gh", "workflow", "run"])) == 1
 
 
 def traced_pushes():
@@ -627,15 +662,22 @@ def self_publish():
 
 def self_fail():
     programs()
+    pause_points()
     for mode in ("before", "partial", "complete"):
         path = checkout(mode, 'publish = "self"')
         ENV["MODE"] = mode
         saved = cli("plan", mode)
+        if mode == "before":
+            interrupt(saved["id"], "publish_failed", "publish_failed")
+            assert tagged(path)
         row = cli("run", saved["id"], code=1)["repositories"][0]
         assert tagged(path) == (mode != "before"), row
+        assert row["step"] == ("retired" if mode == "before" else "publish_failed"), row
         assert "publisher" in row["reason"] and "private output" not in row["reason"]
         resumed = cli("run", saved["id"], code=0 if mode == "complete" else 1)
         assert resumed["ok"] == (mode == "complete")
+        if mode == "partial":
+            assert resumed["repositories"] == [row] and tagged(path), resumed
         assert (HOME / "steps").read_text().count("publish " + mode) == 1
     assert not calls(["gh", "workflow"]) and not calls(["gh", "release", "delete"])
 
@@ -1299,6 +1341,14 @@ def replan():
     assert not consumer["reason"]
     assert cli("plan", "parser@1.9.10", "editor")["order"] == ["editor"]
     assert not cli("plan", "editor", "parser@2.0.0")["order"]
+    ENV["MODE"] = "draft"
+    draft = cli("plan", "editor", "parser")
+    assert not draft["order"] and "no public release" in str(draft), draft
+    hidden = cli("run", next_plan["id"], code=1)["repositories"]
+    assert [r["state"] for r in hidden] == ["failed", "blocked"], hidden
+    assert "no longer public" in hidden[0]["reason"] and "parser" in hidden[1]["reason"]
+    assert (HOME / "steps").read_text().count("gate editor") == 1
+    assert len(calls(["gh", "workflow", "run"])) == 1
     ENV["MODE"] = "wrongformula"
     assert not cli("plan", "editor", "parser")["order"]
     blocked = cli("run", next_plan["id"], code=1)
