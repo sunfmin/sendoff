@@ -56,15 +56,19 @@ pub(all) struct Plan {
 }
 
 ///|
-/// Each call uses the same proved row check, during planning and after the
-/// on-host version probes. Dependencies outside this batch are not released.
+fn Entry::row(self : Entry, entries : FixedArray[Entry]) -> FixedArray[Bool] {
+  entries.map(entry => self.config.needs.contains(entry.repo))
+}
+
+///|
+/// After installation, every dependency inside the batch must have passed
+/// the local version check. External prerequisites belong to the gate.
 pub fn Entry::blocker(
   self : Entry,
   entries : FixedArray[Entry],
   ready : FixedArray[Bool],
 ) -> String? {
-  let row = entries.map(entry => self.config.needs.contains(entry.repo))
-  let i = @policy.blocked_by(row, ready)
+  let i = @policy.blocked_by(self.row(entries), ready)
   if i < 0 {
     None
   } else {
@@ -77,35 +81,49 @@ pub fn Entry::blocker(
 /// a dependent of a cycle can see exactly which repositories form it.
 pub fn order(root : String, input : Array[Entry]) -> Plan {
   let entries = FixedArray::from_array(input)
-  let placed = FixedArray::make(entries.length(), false)
-  let ready = FixedArray::make(entries.length(), false)
+  let positions = FixedArray::make(entries.length(), @policy.UNPLACED)
+  let rows = entries.map(entry => entry.row(entries))
   let result = []
   while result.length() < entries.length() {
     let before = result.length()
     for i, entry in entries {
-      if !placed[i] && entry.blocker(entries, placed) is None {
-        placed[i] = true
-        if entry.reason == "" && entry.blocker(entries, ready) is Some(name) {
-          result.push({ ..entry, reason: "prerequisite \{name} was refused", })
-        } else {
-          ready[i] = entry.reason == ""
+      if positions[i] != @policy.UNPLACED {
+        continue
+      }
+      let next = result.length()
+      match @policy.placement(rows[i], positions, next) {
+        Waiting(_) => continue
+        Blocked(j) if entry.reason == "" => {
+          positions[i] = @policy.REFUSED
+          result.push({
+            ..entry,
+            reason: "prerequisite \{entries[j].repo} was refused",
+          })
+        }
+        Ready | Blocked(_) => {
+          positions[i] = if entry.reason == "" { next } else { @policy.REFUSED }
           result.push(entry)
         }
       }
     }
     if before == result.length() {
       for i, entry in entries {
-        if placed[i] {
+        if positions[i] != @policy.UNPLACED {
           continue
         }
         let path = []
-        let mut current = entry
-        while !path.contains(current.repo) {
-          path.push(current.repo)
-          let next = current.blocker(entries, placed).unwrap()
-          current = entries.iter().find_first(e => e.repo == next).unwrap()
+        let mut current = i
+        while !path.contains(entries[current].repo) {
+          path.push(entries[current].repo)
+          // No position changed during the last pass. Every remaining
+          // entry has a waiting edge into this same finite set.
+          guard @policy.placement(rows[current], positions, before)
+            is Waiting(j) else {
+            break
+          }
+          current = j
         }
-        path.push(current.repo)
+        path.push(entries[current].repo)
         result.push({
           ..entry,
           reason: "dependency cycle: \{path.join(" -> ")}",
