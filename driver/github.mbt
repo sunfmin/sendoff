@@ -52,11 +52,10 @@ async fn read_gh(
     seconds()
   }
   let polling = args[0] == "run" && watching
-  let limit = if args.contains("--paginate") { 180 } else { 30 }
   let mut attempt = 0
   while true {
     let left = remaining(start, executing~)
-    let timeout = if left == 0 || left > limit { limit } else { left }
+    let timeout = if left == 0 || left > 30 { 30 } else { left }
     let answer = @async.with_timeout_opt(timeout * 1000, async fn() {
       invoke(dir, "gh", args, stderr=Collect)
     })
@@ -156,23 +155,29 @@ async fn release_body(
 }
 
 ///|
-async fn latest_release(
+async fn latest_version(
   dir : String,
-  slug : String,
-  prefix : String,
-  pages : Map[String, String],
+  e : @release.Entry,
+  source~ : Bool,
 ) -> String {
-  if !pages.contains(slug) {
-    pages[slug] = read_gh(dir, [
+  let text = if source {
+    read_gh(dir, [
       "api",
-      "repos/\{slug}/releases?per_page=100",
+      "repos/\{e.slug()}/releases?per_page=100",
       "--paginate",
       "--jq",
       "if type == \"array\" then map({tag_name, draft}) else null end | @json",
     ])
+  } else {
+    read_gh(dir, [
+      "api",
+      "repos/\{e.tap()}/git/matching-refs/tags/\{e.repo}-v",
+      "--jq",
+      "@json",
+    ])
   }
-  guard @release.latest_release(pages[slug], prefix) is Some(version) else {
-    raise Problem("cannot read public releases of \{slug}")
+  guard e.latest_version(text, source~) is Some(version) else {
+    raise Problem("cannot read public versions of \{e.repo}")
   }
   version
 }
@@ -182,24 +187,28 @@ async fn latest_release(
 /// the commit. Neither the tap tag nor today's checkout can do so.
 async fn source_commit(dir : String, e : @release.Entry) -> String? {
   let asset = @async.with_timeout_opt(30000, async fn() {
-    invoke(dir, "gh", [
-      "release",
-      "download",
-      e.release(),
-      "-R",
-      e.tap(),
-      "-p",
-      "SOURCE.txt",
-      "-O",
-      "-",
-    ])
+    output(
+      dir,
+      "gh",
+      [
+        "release",
+        "download",
+        e.release(),
+        "-R",
+        e.tap(),
+        "-p",
+        "SOURCE.txt",
+        "-O",
+        "-",
+      ],
+      "cannot read SOURCE.txt",
+    )
   }) catch {
     _ => None
   }
   let prefix = "Source https://github.com/\{e.slug()}/commit/"
-  if asset is Some(ran) &&
-    ran.exit_code == 0 &&
-    ran.stdout_text().trim().strip_prefix(prefix) is Some(id) &&
+  if asset is Some(text) &&
+    text.strip_prefix(prefix) is Some(id) &&
     @release.hex_id(id.to_owned()) {
     return Some(id.to_owned())
   }
@@ -207,17 +216,16 @@ async fn source_commit(dir : String, e : @release.Entry) -> String? {
 }
 
 ///|
-/// One listing per tap within a plan. A run takes a fresh reading
-/// before each change, including when the original plan had no base.
+/// A tap tag reserves the version even if its release is unfinished.
+/// Only the owner of the matching origin tag may resume that release.
 async fn check_public_version(
   dir : String,
   e : @release.Entry,
-  pages~ : Map[String, String] = Map([]),
   tagged~ : Bool = false,
 ) -> String {
-  let tap = latest_release(dir, e.tap(), e.repo + "-v", pages)
+  let tap = latest_version(dir, e, source=false)
   let source = if e.config.publish == "self" {
-    latest_release(dir, e.slug(), "v", pages)
+    latest_version(dir, e, source=true)
   } else {
     ""
   }
@@ -231,13 +239,25 @@ async fn check_public_version(
       latest = candidate
     }
   }
-  if tagged {
-    guard @release.newer(e.target, latest) else {
+  if tagged && @release.newer(e.target, latest) {
+    return formula
+  }
+  if @release.newer(latest, e.previous) {
+    let public = { ..e, target: latest, }
+    let released = tap == latest &&
+      release_body(dir, public, source=false) is Some(_)
+    if !released && latest != version && latest != source {
+      if tagged && latest == e.target {
+        return formula
+      }
+      raise Problem(
+        "tap tag \{public.release()} is ahead of the reviewed origin tags. Check whether its release finished before planning again",
+      )
+    }
+    if tagged {
       raise Problem("v\{latest} is public, cannot republish \{e.tag()}")
     }
-  } else if @release.newer(latest, e.previous) {
-    let public = { ..e, target: latest, }
-    let commit = if tap == latest { source_commit(dir, public) } else { None }
+    let commit = if released { source_commit(dir, public) } else { None }
     let fix = if commit is None {
       "find the source commit and replace COMMIT in"
     } else {
@@ -247,10 +267,15 @@ async fn check_public_version(
     raise Problem(
       "\{public.tag()} is public without a tag on origin. To restore it, \{fix} \{command}",
     )
-  } else if e.previous != "" && tap != e.previous && source != e.previous {
+  } else if e.previous != "" && source != e.previous {
     let base = { ..e, target: e.previous, }
-    guard e.config.publish != "self" &&
-      release_body(dir, base, source=true) is Some(_) else {
+    let published = tap == e.previous &&
+      release_body(dir, base, source=false) is Some(_)
+    guard published ||
+      (
+        e.config.publish != "self" &&
+        release_body(dir, base, source=true) is Some(_)
+      ) else {
       raise Problem(
         "origin's \{base.tag()} has no public release, resume its plan before using it as a base",
       )

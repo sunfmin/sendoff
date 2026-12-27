@@ -316,3 +316,18 @@ async test "run checks public versions again between build and tag push" {
 async test "a newer public release stops a tagged restart before rebuilding or publishing" {
   scenario("newer_after_tag")
 }
+
+///|
+async test "a tap tag ahead of origin blocks a plan without claiming a public release" {
+  scenario("tap_tag_ahead")
+}
+
+///|
+async test "a tagged restart can resume its own bare tap tag but stops at a newer one" {
+  scenario("resume_tap_tag")
+}
+
+///|
+async test "a refusal after a dirty build names the version commit and preserves local work" {
+  scenario("dirty_stamp")
+}

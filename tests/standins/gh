@@ -205,32 +205,23 @@ elif args[0] == "api":
             data["checks"] = data.get("checks", 0) + 1
             save()
         print(json.dumps({"jobs": jobs(), "total_count": len(jobs())}))
-    elif path.endswith("/releases?per_page=100"):
-        assert "--paginate" in args and "--jq" in args
-        if data.get("unreadable") == "releases":
+    elif path == f"repos/{tap}/git/matching-refs/tags/{name}-v":
+        if data.get("unreadable") == "refs":
             missing()
-        if data.get("unreadable") == "no_pages":
+        if data.get("unreadable") == "no_reply":
             sys.exit(0)
         if data.get("unreadable") == "malformed":
             print('[{"tag_name":"private output"}]')
             sys.exit(0)
-        rows = []
-        if path == f"repos/{tap}/releases?per_page=100":
-            rows.extend(dict(tag_name=f"{p.stem}-{p.read_text()}", draft=False)
-                        for p in home.glob("*.prior"))
-            rows.append(dict(tag_name=f"{name}-v99.0.0", draft=True))
-            rows.append(dict(tag_name=f"{name}-other-v99.0.0", draft=False))
-            print(json.dumps(rows))
-            rows = []
-            for p in home.glob("*.json"):
-                tag = json.loads(p.read_text()).get("tag")
-                if tag:
-                    rows.append(dict(tag_name=f"{p.stem}-{tag}", draft=mode == "draft"))
-        else:
-            assert path == f"repos/tools/{name}/releases?per_page=100"
-            if data.get("self"):
-                rows.append(dict(tag_name=data["self"], draft=False))
-        print(json.dumps(rows))
+        prior = home / (name + ".prior")
+        tags = [data.get("tag"), data.get("tap_tag")]
+        if prior.exists():
+            tags.extend([prior.read_text(), "v99.0.0-rc"])
+        print(json.dumps([dict(ref=f"refs/tags/{name}-{tag}") for tag in tags if tag]))
+    elif path == f"repos/tools/{name}/releases?per_page=100":
+        assert "--paginate" in args and "--jq" in args
+        print(json.dumps([dict(tag_name="v99.0.0", draft=True)]))
+        print(json.dumps([dict(tag_name=data["self"], draft=False)] if data.get("self") else []))
     elif "/contents/Formula/" in path:
         assert path == f"repos/{tap}/contents/Formula/{name}.rb"
         assert "Accept: application/vnd.github.raw" in args

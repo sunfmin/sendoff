@@ -210,14 +210,15 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     }
     try job.validate() |> ignore catch {
       Moved(why) => {
-        void_plan(jobs, why)
+        void_plan(jobs, job.recover_stamp(why))
         return report()
       }
       error => {
-        let reason = match error {
+        let why = match error {
           Problem(why) => why
           _ => "could not read checkout or origin"
         }
+        let reason = job.recover_stamp(why)
         unavailable[job.index] = true
         job.record({ ..job.progress(), state: "failed", reason, })
       }
@@ -242,20 +243,19 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     }
     job.follow() catch {
       Moved(why) => {
-        void_plan(jobs, why)
+        void_plan(jobs, job.recover_stamp(why))
         break
       }
-      Problem(why) => {
-        job.say(why)
-        job.record({ ..job.progress(), state: "failed", reason: why, })
-      }
       @db.Failed(why) => raise @db.Failed(why)
-      _ =>
-        job.record({
-          ..job.progress(),
-          state: "failed",
-          reason: "cannot finish this step, check the host and retry",
-        })
+      error => {
+        let why = match error {
+          Problem(why) => why
+          _ => "cannot finish this step, check the host and retry"
+        }
+        let reason = job.recover_stamp(why)
+        job.say(reason)
+        job.record({ ..job.progress(), state: "failed", reason, })
+      }
     }
   }
   report()

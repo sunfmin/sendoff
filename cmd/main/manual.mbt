@@ -38,7 +38,9 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Give names in one directory, for example `sendoff plan editor parser@2.0.0`. An extra name is shorthand for `--also NAME`. The default is the next patch, starting at `0.0.1`. Even an explicit version must exceed the highest numeric `vX.Y.Z` tag on origin and every public version.
           #|
-          #|`plan` checks the tap formula and releases, plus source releases for a self-publisher. An unreadable tap stops that repository. If the latest public version lacks its origin tag, restore the tag and plan again. The refusal gives the command using the source commit from the tap release's `SOURCE.txt` when available. Otherwise find that commit first. If the highest tag lacks a public release, resume its plan first. Fetch missing history yourself. No checkout, tag, workflow or installation changes here.
+          #|`plan` checks the tap formula, matching tap tags and a self-publisher's public source releases. An unreadable tap stops that repository. A tap tag alone reserves the version. The plan that owns the matching origin tag can resume an unfinished release.
+          #|
+          #|If the latest public version lacks its origin tag, restore the tag and plan again. The refusal gives the command using the source commit from the tap release's `SOURCE.txt` when available. Otherwise find that commit first. If the highest origin tag lacks a public release, resume its plan first. Fetch missing history yourself. No checkout, tag, workflow or installation changes here.
           #|
           #|Read [the repository contract](help:repository) first. Order follows `needs` among the requested tools. Other prerequisites must already be available to their gates. A cycle, a missing file, changes in the checkout, a conflicting tag, an unexpected branch, a different origin tip or no new commits leave a reason beside the repository. Inspect every refusal before confirming. Independent entries can still run.
           #|
@@ -81,7 +83,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Run only when the owner asks. Completed repositories are skipped. A changed checkout or origin before tagging voids the plan. Plan again. `run` rechecks public versions before the version commit, build, tag push and publication.
           #|
-          #|`sendoff` runs `greenlight run ./gate.sh` on the version commit unless the plan records a pass on it. A red gate undoes the version commit only at a clean, unpushed tip. Otherwise inspect the reported commit and preserve local changes before planning again.
+          #|`sendoff` runs `greenlight run ./gate.sh` on the version commit unless the plan records a pass on it. If the run fails before the push, it undoes the version commit only at a clean, unpushed tip. After an uncertain push or a checkout change, inspect the reported commit and preserve local changes before planning again.
           #|
           #|The build precedes the push. The first machine to create the tag on origin owns the release. Neither push is forced. After tagging, the repository identity and tag object must still match. Later commits can land while the workflow runs. A local publisher needs the clean, approved checkout.
           #|

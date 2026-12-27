@@ -49,21 +49,27 @@ pub fn Entry::dispatch_args(self : Entry) -> Array[String] {
 }
 
 ///|
-/// gh emits one JSON array per page. Release dates need not follow
-/// version order, and a single tap serves many repositories.
-pub fn latest_release(text : String, prefix : String) -> String? {
+/// gh emits one array of matching tap refs or one array per page
+/// of source releases. Neither is in numeric version order.
+pub fn Entry::latest_version(
+  self : Entry,
+  text : String,
+  source~ : Bool,
+) -> String? {
+  let prefix = if source { "v" } else { "refs/tags/\{self.repo}-v" }
   let mut best = ""
   for page in text.trim().split("\n") {
     guard (@json.parse(page) catch { _ => return None }) is Array(rows) else {
       return None
     }
     for row in rows {
-      guard row is { "tag_name": String(tag), "draft": draft, .. } &&
-        draft is (True | False) else {
-        return None
+      let tag = match (source, row) {
+        (false, { "ref": String(tag), .. }) => tag
+        (true, { "draft": True, .. }) => continue
+        (true, { "draft": False, "tag_name": String(tag), .. }) => tag
+        _ => return None
       }
-      if draft is False &&
-        tag.strip_prefix(prefix) is Some(version) &&
+      if tag.strip_prefix(prefix) is Some(version) &&
         newer(version.to_owned(), best) {
         best = version.to_owned()
       }

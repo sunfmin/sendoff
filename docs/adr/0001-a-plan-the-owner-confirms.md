@@ -9,6 +9,7 @@ Each tool repository carried its own release script, hundreds of lines that push
 - Release notes are the commit titles between the two tags. A private repository's notes hold the version alone, since the tap is public.
 - Completed repositories are skipped. After a tag push, the repository identity and tag object lock the release. Later commits cannot prevent cleanup of a failed version.
 - An origin tag with no public release cannot serve as the next release base.
-- A new version, even an explicit one, must exceed every numeric version on origin, in the tap formula, in public tap releases or in a self-publisher's public source releases.
+- A new version, even an explicit one, must exceed every numeric version in origin tags, matching tap tags, the tap formula and a self-publisher's public source releases.
 - An unreadable tap stops the repository. If the latest public version lacks its origin tag, the plan refuses it and gives the restore command using the tap release's SOURCE.txt or asks for the source commit.
 - `run` rechecks public versions before the version commit, build, tag push and publication.
+- A tap tag alone reserves the version. The plan that owns the matching origin tag can resume an unfinished release.

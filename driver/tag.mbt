@@ -40,6 +40,8 @@ async fn Job::claim(self : Job, work : String) -> Unit {
     )
   }
   let oid = if p.tag_object == "" { self.make_tag(work) } else { p.tag_object }
+  self.say("pushing \{e.tag()} on \{p.commit}")
+  self.validate() |> ignore
   self.record({
     ..p,
     step: "tag",
@@ -47,8 +49,6 @@ async fn Job::claim(self : Job, work : String) -> Unit {
     before: seen.tap.newest,
     source_before: seen.source.newest,
   })
-  self.say("pushing \{e.tag()} on \{p.commit}")
-  self.validate() |> ignore
   let refs = []
   if e.head != p.commit {
     refs.push("\{p.commit}:refs/heads/\{e.branch}")

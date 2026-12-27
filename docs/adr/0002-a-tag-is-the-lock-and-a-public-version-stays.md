@@ -10,4 +10,4 @@
 - A failed tap workflow with a public release and a matching formula is a warning. Verification and installation still have to pass.
 - A job that has a runner has a separate one-hour limit. When that expires, report the run without cancelling it or removing its tag.
 - An uncertain dispatch keeps the tag. If no run appears, give the exact workflow command. Resuming the same id adopts a matching run started by hand.
-- A red gate takes back its version commit only at a clean, unpushed branch tip. Otherwise it leaves the checkout alone and explains how to recover.
+- If a run fails before the push, it takes back its version commit only at a clean, unpushed branch tip. If the checkout changed or the push is uncertain, it leaves the checkout alone and names the commit for recovery.

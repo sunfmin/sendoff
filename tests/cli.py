@@ -1040,6 +1040,12 @@ case "$1" in refs/tags/*) test -e "$TEST_WORLD/allow" ;; esac
     assert git(remote(path), "rev-parse", "HEAD") == original
     head = git(path, "rev-parse", "HEAD")
     assert head != original and git(path, "rev-parse", "HEAD^") == original
+    assert head in result["repositories"][0]["reason"], result
+    publication("tool", tag="v1.10.0", body="Published elsewhere")
+    [row] = cli("run", plan_id, code=1)["repositories"]
+    assert "v1.10.0" in row["reason"] and head in row["reason"], row
+    assert git(path, "rev-parse", "HEAD") == head
+    publication("tool")
     (HOME / "allow").touch()
     assert cli("run", plan_id)["ok"]
     rejected, retried = traced_pushes()
@@ -1382,6 +1388,7 @@ def dead_base():
     path = checkout("parser")
     git(path, "tag", "v1.9.10")
     sync(path)
+    publication("parser", tap_tag="v1.9.10")
     result = cli("plan", "editor", "parser")
     assert not result["order"] and "parser" in result["repositories"][1]["reason"], result
     commit(path, "Later work")
@@ -1454,7 +1461,7 @@ def unreadable_tap():
     programs()
     checkout("new", tag="")
     assert cli("plan", "new")["repositories"][0]["to"] == "0.0.1"
-    for fault in ("releases", "formula", "malformed", "empty", "no_pages"):
+    for fault in ("refs", "formula", "malformed", "empty", "no_reply"):
         publication("new", unreadable=fault)
         plan = cli("plan", "new")
         assert not plan["order"] and "public" in plan["repositories"][0]["reason"], (fault, plan)
@@ -1463,13 +1470,18 @@ def unreadable_tap():
     assert not cli("plan", "new")["order"]
 
 
-def before_version():
-    programs()
+def stamped_tool():
     path = checkout("tool", 'version_file = "VERSION"')
     (path / "VERSION").write_text("1.9.9\n")
     git(path, "add", "VERSION")
     before = commit(path, "Track the version")
     sync(path)
+    return path, before
+
+
+def before_version():
+    programs()
+    path, before = stamped_tool()
     saved = cli("plan", "tool")
     publication("tool", formula='version "1.9.10"\n')
     [row] = cli("run", saved["id"], code=1)["repositories"]
@@ -1481,11 +1493,13 @@ def before_version():
 def published_during(point):
     programs()
     pause_points()
-    path = checkout("tool")
+    path, before = stamped_tool()
     saved = cli("plan", "tool")
     proc = start(saved["id"], point)
     try:
         await_pause(proc)
+        stamp = git(path, "rev-parse", "HEAD")
+        assert stamp != before and (path / "VERSION").read_text() == "1.9.10\n"
         publication("tool", tag="v1.10.0", body="Published elsewhere")
     finally:
         (HOME / "go").touch()
@@ -1494,6 +1508,13 @@ def published_during(point):
     assert proc.returncode == 1 and "v1.10.0" in row["reason"] and "public" in row["reason"], (row, err)
     assert ("build tool" in (HOME / "steps").read_text()) == (point == "build")
     assert not tagged(path) and not calls(["gh", "workflow", "run"])
+    assert git(path, "rev-parse", "HEAD") == before, row
+    assert git(path, "status", "--porcelain") == "" and (path / "VERSION").read_text() == "1.9.9\n"
+    missing_tag("tool", "v1.10.0")
+    publication("tool")
+    assert cli("run", saved["id"])["ok"]
+    assert git(remote(path), "rev-parse", "HEAD") == stamp
+    assert (HOME / "steps").read_text().count("gate tool") == 1
 
 
 def before_build():
@@ -1519,6 +1540,52 @@ def newer_after_tag():
         assert git(remote(path), "rev-parse", "v1.9.10") == oid
         assert (HOME / "steps").read_text().count("build " + name) == 1
     assert not calls(["gh", "workflow", "run"]) and not calls(["gh", "release", "create"])
+
+
+def tap_tag_ahead():
+    programs()
+    checkout("tool")
+    publication("tool", tap_tag="v1.10.0")
+    for spec in ("tool", "tool@1.10.0", "tool@2.0.0"):
+        plan = cli("plan", spec)
+        [row] = plan["repositories"]
+        why = row["reason"]
+        assert not plan["order"] and not row["to"] and not row["commits"], plan
+        assert "tool-v1.10.0" in why and "origin" in why, why
+        assert "is public" not in why and "git push" not in why, why
+    assert calls(["gh", "api", "repos/tools/homebrew-tap/git/matching-refs/tags/tool-v"])
+    assert not any("/releases?" in c[2] for c in calls(["gh", "api"]))
+    assert not calls(["gh", "release", "download"])
+
+
+def resume_tap_tag():
+    programs()
+    pause_points()
+    for name, config in [("shared", ""), ("own", 'publish = "self"')]:
+        path = checkout(name, config)
+        push_points(path)
+        plan_id = cli("plan", name)["id"]
+        interrupt(plan_id, "tagged", "tag")
+        oid = git(remote(path), "rev-parse", "v1.9.10")
+        publication(name, tap_tag="v1.10.0")
+        [row] = cli("run", plan_id, code=1)["repositories"]
+        assert name + "-v1.10.0" in row["reason"] and "is public" not in row["reason"], row
+        publication(name, tap_tag="v1.9.10")
+        assert cli("run", plan_id)["ok"]
+        assert git(remote(path), "rev-parse", "v1.9.10") == oid
+    assert len(calls(["gh", "workflow", "run"])) == len(calls(["gh", "release", "create"])) == 1
+
+
+def dirty_stamp():
+    programs()
+    path, before = stamped_tool()
+    ENV["DIRTY_BUILD"] = "tool"
+    saved = cli("plan", "tool")
+    [row] = cli("run", saved["id"], code=1)["repositories"]
+    stamp = git(path, "rev-parse", "HEAD")
+    assert stamp != before and git(path, "rev-parse", "HEAD^") == before
+    assert stamp in row["reason"] and "dirty" in row["reason"] and "git status" in row["reason"], row
+    assert (path / "changed").read_text() == "change\n" and not tagged(path)
 
 
 if __name__ == "__main__":

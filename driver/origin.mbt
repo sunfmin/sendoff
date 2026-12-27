@@ -134,7 +134,6 @@ async fn inspect_entry(
   root : String,
   repo : String,
   requested : String?,
-  pages : Map[String, String],
 ) -> @release.Entry {
   let tree = checkout(root, repo)
   let config = tracked_contract(tree.dir)
@@ -168,7 +167,7 @@ async fn inspect_entry(
     config,
     reason: "",
   }
-  let formula = check_public_version(tree.dir, base, pages~)
+  let formula = check_public_version(tree.dir, base)
   let current = tree.head == latest.commit &&
     (requested is None || requested == Some(latest.version))
   let target = if current {
@@ -254,7 +253,6 @@ async fn plan(root : String?, names : Array[String]) -> @release.Plan {
   }
   let entries = []
   let seen = []
-  let pages = Map([])
   for spec in names {
     let (name, version) = match spec.split_once("@") {
       Some((name, version)) => (name.to_owned(), Some(version.to_owned()))
@@ -264,7 +262,7 @@ async fn plan(root : String?, names : Array[String]) -> @release.Plan {
       raise Problem("use distinct repository names without paths")
     }
     seen.push(name)
-    let entry = inspect_entry(root, name, version, pages) catch {
+    let entry = inspect_entry(root, name, version) catch {
       Problem(why) | Moved(why) => @release.refused(name, why)
       _ =>
         @release.refused(

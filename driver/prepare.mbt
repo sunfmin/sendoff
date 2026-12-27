@@ -77,7 +77,7 @@ async fn Job::undo_stamp(self : Job) -> Unit {
     guard git(self.dir, ["branch", "--show-current"]) == e.branch &&
       git(self.dir, ["rev-parse", "HEAD"]) == p.commit &&
       (tree.dirty || git(self.dir, ["status", "--porcelain"]) == "") else {
-      raise Problem("checkout changed during the gate")
+      raise Problem("checkout changed before undoing the version")
     }
     self.record({ ..p, step: "rollback", })
     if !tree.dirty {
@@ -95,6 +95,27 @@ async fn Job::undo_stamp(self : Job) -> Unit {
     |> ignore
   }
   self.record({ ..p, step: "version", })
+}
+
+///|
+/// Recording the tag object is the last step before invoking git push.
+/// From then on even a failed reply may have left a commit on origin.
+async fn Job::recover_stamp(self : Job, why : String) -> String {
+  let e = self.entry
+  let p = self.progress()
+  if p.commit == "" || p.commit == e.head || p.attempts != 0 {
+    return why
+  }
+  if p.tag_object == "" && p.step != "rollback" {
+    try {
+      self.undo_stamp()
+      return why
+    } catch {
+      @db.Failed(reason) => raise @db.Failed(reason)
+      _ => ()
+    }
+  }
+  "\{why}. Check git status and git log for version commit \{p.commit}, save any changes and reconcile \{e.branch} with origin before planning again"
 }
 
 ///|
@@ -150,18 +171,7 @@ async fn Job::perform(self : Job) -> Unit {
       ["run", "--dir", self.dir, "./gate.sh"],
       stdout=Discard,
     )
-    guard gate.exit_code == 0 else {
-      if commit != e.head {
-        self.undo_stamp() catch {
-          @db.Failed(why) => raise @db.Failed(why)
-          _ =>
-            raise Problem(
-              "gate failed on \{commit}, unable to undo the version safely. Check git status and git log, save any changes and reconcile \{e.branch} with origin before planning again",
-            )
-        }
-      }
-      raise Problem("gate failed on \{commit}, nothing pushed")
-    }
+    guard gate.exit_code == 0 else { raise Problem("gate failed on \{commit}") }
     self.validate() |> ignore
     self.record({ ..self.progress(), passed: commit, })
   }
