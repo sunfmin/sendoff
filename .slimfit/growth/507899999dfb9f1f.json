@@ -1,0 +1,10 @@
+{
+  "tree": "080724d812cb1799929d18f54a48c49888cfd319+d1fba762150c532c",
+  "lines": 171,
+  "serves": "sendoff offered slimfit 0.1.264 again after it was public without a tag on origin: compare origin with the tap's formula and tags and a self publisher's releases, and leave no version commit behind a refusal",
+  "considered": "release_body, tap_formula and Origin::latest are reused, output() reads SOURCE.txt and undo_stamp serves every failure before the push; the tap's own tags replace a listing of all its releases",
+  "reviewer": "claude-code:a43b705b4d62f66a3:claude-opus-5-6",
+  "author": "codex:ringmaster-56:gpt-6.3-astra",
+  "cut": "List the tap's matching tags in place of every release, dropping the pages cache and the 180 s limit; read SOURCE.txt through output(); and one bug, a refusal after the version commit strands it",
+  "answer": "Both cuts made and the bug fixed with tests in 080724d; the growth went from 134 to 171 lines, as resuming over a bare tap tag and undoing the stamp were added"
+}
