@@ -18,10 +18,10 @@ fn interval(key : String, cap : Int32) -> Int32 {
 fn remaining(since : Int64) -> Int32 {
   let limit = interval("RELEASE_WAIT_LIMIT", @policy.RUNNER_SECONDS)
   let elapsed = seconds() - since
-  if elapsed < 0 || elapsed >= limit.to_int64() {
+  if elapsed < 0 || elapsed >= @policy.RUNNER_SECONDS.to_int64() {
     0
   } else {
-    limit - elapsed.to_int()
+    @policy.left(limit, elapsed.to_int())
   }
 }
 
@@ -52,16 +52,25 @@ async fn Job::read_gh(
   } else {
     seconds()
   }
-  for attempt in 0..<5 {
-    let ran = invoke(self.dir, "gh", args, stderr=Collect)
-    if ran.exit_code == 0 {
-      return ran.stdout_text()
-    }
-    if missing && ran.stderr_text().contains("(HTTP 404)") {
-      return ""
-    }
+  let polling = args[0] == "run" && p.step is ("dispatch" | "workflow")
+  let mut attempt = 0
+  while true {
     let left = remaining(start)
-    if left == 0 || attempt == 4 {
+    let timeout = if left == 0 || left > 30 { 30 } else { left }
+    let answer = @async.with_timeout_opt(timeout * 1000, async fn() {
+      invoke(self.dir, "gh", args, stderr=Collect)
+    })
+    if answer is Some(ran) {
+      if ran.exit_code == 0 {
+        return ran.stdout_text()
+      }
+      if missing && ran.stderr_text().contains("(HTTP 404)") {
+        return ""
+      }
+    }
+    attempt += 1
+    let left = remaining(start)
+    if left == 0 || (!polling && attempt == 5) {
       break
     }
     self.pause("retrying gh \{args[0]} \{args[1]}", left, 5)

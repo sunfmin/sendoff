@@ -198,7 +198,7 @@ check = ["test one retry for an unstarted job, then 75 and removal of just our u
 name = "bounded-runner-retry"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:7"
 says = "When GitHub gives no runner, it waits 30 minutes at most, tries once more, then stops and says it was the runner and not the code."
-check = ["test one runner retry excludes red jobs, cancellations and pending approvals","test one retry for an unstarted job, then 75 and removal of just our unpublished tag","test only queued or in-progress unstarted jobs indicate runner starvation at timeout","test a failed started job, cancellation, skipped jobs and unreadable jobs never authorize a retry","test a failed source archive stops the waiting tap and identifies the upstream run"]
+check = ["test elapsed time survives restarts and an override cannot extend a runner deadline","test run discovery and observation retry transient errors to the deadline while jobs stop at five reads","test one runner retry excludes red jobs, cancellations and pending approvals","test one retry for an unstarted job, then 75 and removal of just our unpublished tag","test only queued or in-progress unstarted jobs indicate runner starvation at timeout","test a failed started job, cancellation, skipped jobs and unreadable jobs never authorize a retry","test a failed source archive stops the waiting tap and identifies the upstream run"]
 
 [[promise]]
 name = "fresh-evidence"

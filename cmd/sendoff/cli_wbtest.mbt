@@ -176,3 +176,8 @@ async test "gate and build changes to the reviewed tree invalidate the batch bef
 async test "a missing or edited contract voids a confirmed plan before any gate" {
   scenario("changed_contract")
 }
+
+///|
+async test "run discovery and observation retry transient errors to the deadline while jobs stop at five reads" {
+  scenario("patient")
+}

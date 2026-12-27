@@ -871,5 +871,16 @@ def changed_contract():
     assert not (HOME / "steps").exists()
 
 
+def patient():
+    programs()
+    path, row, _ = trial("queued", "transient", 0, RELEASE_WAIT_LIMIT="30")
+    assert tagged(path) and row["run"] == "9000000001"
+    assert published("queued")["reading"] >= 7
+    path, row, _ = trial("failed", "unreadable", RELEASE_WAIT_LIMIT="30")
+    assert not tagged(path) and "gh run view" in row["reason"]
+    reads = [a for a in calls(["gh", "api"]) if "/jobs" in a[2]]
+    assert len(reads) == 5 and "private output" not in str(cli("db", "export"))
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

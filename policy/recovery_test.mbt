@@ -58,3 +58,15 @@ test "time lost on the first run excuses a running second job only with no red o
     { ..running, cancelled: true, }.timeout(second=true, waiting=true),
   )
 }
+
+///|
+test "elapsed time survives restarts and an override cannot extend a runner deadline" {
+  assert_eq(@policy.left(1800, 0), 1800)
+  assert_eq(@policy.left(1800, 1799), 1)
+  assert_eq(@policy.left(1800, 1800), 0)
+  assert_eq(@policy.left(5, 6), 0)
+  assert_eq(@policy.left(0, 0), 0)
+  assert_eq(@policy.left(2000, 20), 1780)
+  assert_eq(@policy.left(-1, 100), 1700)
+  assert_eq(@policy.left(1800, -1), 0)
+}

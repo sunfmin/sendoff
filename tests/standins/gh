@@ -140,6 +140,13 @@ elif args[:2] == ["run", "view"]:
     if run["status"] != "completed":
         if mode == "flaky":
             fail_read("view")
+        if mode == "transient":
+            data["reading"] = data.get("reading", 0) + 1
+            save()
+            if data["reading"] <= 6:
+                print('{"status":"completed","conclusion":"failure"}')
+                print("private output (HTTP 500)", file=sys.stderr)
+                sys.exit(1)
         if mode in ("published", "formula", "source", "unknown", "ongoing", "oldgreen"):
             run.update(status="completed", conclusion="failure")
             if mode == "published":
