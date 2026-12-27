@@ -23,6 +23,11 @@ def save():
     state.write_text(json.dumps(data))
 
 
+def stop_at(point):
+    if os.getenv("STOP_AT") == point:
+        os.execv(str(home / "pause"), ["pause", point])
+
+
 def missing():
     print('{"message":"Not Found"}')
     print("gh: Not Found (HTTP 404)", file=sys.stderr)
@@ -117,6 +122,7 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
         sys.exit(1)
     data["runs"].append(run)
     save()
+    stop_at("dispatch")
     if mode == "flaky":
         print("private output", file=sys.stderr)
         sys.exit(1)
@@ -126,7 +132,9 @@ elif args[:2] == ["run", "cancel"]:
         sys.exit(1)
     data["runs"][-1].update(status="completed", conclusion="cancelled")
     save()
+    stop_at("cancel")
 elif args[:2] == ["run", "view"]:
+    stop_at("workflow")
     assert args[2] == str(data["runs"][-1]["databaseId"])
     run = data["runs"][-1]
     if run["status"] != "completed":
@@ -152,6 +160,7 @@ elif args[:2] == ["run", "view"]:
             run.update(status="completed", conclusion="success")
             publish(run["displayTitle"].split()[1])
         save()
+    stop_at("public")
     print(json.dumps(run))
 elif args[0] == "api":
     path = args[1]
@@ -193,9 +202,11 @@ elif args[:2] == ["release", "create"]:
         data.pop("tag")
     data.update(self=args[2], body=Path(args[6]).read_text())
     save()
+    stop_at("self")
 elif args[:2] == ["release", "edit"]:
     assert args[2:6] == [name + "-" + data["tag"], "-R", tap, "--notes-file"]
     data["body"] = Path(args[6]).read_text()
     save()
+    stop_at("notes")
 else:
     sys.exit(2)

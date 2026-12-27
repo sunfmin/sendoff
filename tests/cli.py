@@ -2,8 +2,10 @@
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
+import time
 
 EXE, HOME = map(Path, sys.argv[1:3])
 BIN = HOME / "bin"
@@ -62,6 +64,86 @@ def executable(path, body):
     path.chmod(0o755)
 
 
+def pause_points():
+    # Only the test process sends a signal, and only to the child it started.
+    # Hooks report the boundary after a real side effect. No sleeps guess
+    # whether git, the workflow or the installer has already changed state.
+    pause = HOME / "pause"
+    pause.write_text(r'''#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+import time
+if os.environ.get("STOP_AT") == sys.argv[1]:
+    home = Path(os.environ["HOME"])
+    (home / "paused").write_text(str(os.getpid()))
+    until = time.monotonic() + 30
+    while not (home / "go").exists():
+        if time.monotonic() > until:
+            sys.exit(1)
+        time.sleep(.02)
+    (home / "resumed").touch()
+''')
+    pause.chmod(0o755)
+
+
+def start(plan_id, point, env=ENV):
+    home = Path(env["HOME"])
+    for marker in ("paused", "go", "resumed"):
+        (home / marker).unlink(missing_ok=True)
+    return subprocess.Popen([EXE, "--json", "run", plan_id], cwd=home,
+                            env=dict(env, STOP_AT=point), text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def await_pause(proc, home=HOME):
+    until = time.monotonic() + 45
+    while not (home / "paused").exists():
+        assert proc.poll() is None, proc.communicate()
+        assert time.monotonic() < until, "did not reach pause point"
+        time.sleep(.02)
+
+
+def interrupt(plan_id, point, expected, sig=signal.SIGKILL):
+    proc = start(plan_id, point)
+    try:
+        await_pause(proc)
+        row = cli("status", plan_id)["repositories"][0]
+        assert row["state"] == "running" and row["step"] == expected, (point, row)
+        if point == "gate":
+            assert cli("run", plan_id, code=1)["faults"][0]["code"] == "busy"
+        proc.send_signal(sig)
+        proc.wait(timeout=15)
+    finally:
+        (HOME / "go").touch()
+        if proc.poll() is None:
+            proc.kill()
+        out, err = proc.communicate(timeout=15)
+    assert proc.returncode in (-sig, 128 + sig) and not out, (point, out, err)
+    until = time.monotonic() + 10
+    while not (HOME / "resumed").exists():
+        # A handled TERM may already have stopped and reaped the child.
+        child = (HOME / "paused").read_text()
+        if child:
+            try:
+                os.kill(int(child), 0)
+            except ProcessLookupError:
+                break
+        assert time.monotonic() < until, point
+        time.sleep(.02)
+
+
+def push_points(path):
+    executable(remote(path) / "hooks/post-receive", r'''
+while read -r old new ref; do
+    case "$ref:$new" in
+    refs/tags/*:0000000000000000000000000000000000000000) "$TEST_WORLD/pause" removed ;;
+    refs/tags/*:*) "$TEST_WORLD/pause" tagged ;;
+    esac
+done
+''')
+
+
 def project(name, config=""):
     path = ROOT / name
     (path / "packaging").mkdir(parents=True)
@@ -86,6 +168,7 @@ mkdir -p "$3"
 echo '#!/bin/sh' > "$3/$name"
 echo "echo $name ${REPORTED:-$version}" >> "$3/$name"
 chmod +x "$3/$name"
+if [ "${STOP_AT:-}" = build ]; then "$TEST_WORLD/pause" build; fi
 cat > "$3/$name.rb" <<EOF
 class Example < Formula
   version "$version"
@@ -483,6 +566,132 @@ def self_fail():
         assert resumed["ok"] == (mode == "complete")
         assert (HOME / "steps").read_text().count("publish " + mode) == 1
     assert not calls(["gh", "workflow"]) and not calls(["gh", "release", "delete"])
+
+
+def restart():
+    programs()
+    pause_points()
+    path = checkout("tool", 'version_file = "VERSION"')
+    (path / "VERSION").write_text("1.9.9\n")
+    git(path, "add", "VERSION")
+    base = commit(path, "Track a version")
+    sync(path)
+    executable(path / ".git/hooks/post-merge", '"$TEST_WORLD/pause" version')
+    push_points(path)
+    ENV.update(RELEASE_WAIT_LIMIT="180")
+    saved = cli("plan", "tool")
+    plan_id = saved["id"]
+    for point, step in [("version", "version"), ("gate", "gate"), ("build", "build"),
+                        ("tagged", "tag"), ("dispatch", "dispatch"), ("workflow", "workflow"),
+                        ("public", "workflow"), ("notes", "notes"), ("download", "verify"),
+                        ("install", "brew install"), ("version-check", "checking --version")]:
+        interrupt(plan_id, point, step, signal.SIGTERM if point == "workflow" else signal.SIGKILL)
+    result = cli("run", plan_id)
+    assert result["ok"] and result["repositories"][0]["state"] == "done"
+    assert git(remote(path), "rev-parse", "HEAD^") == base
+    assert git(remote(path), "rev-parse", "v1.9.10^{}") == git(path, "rev-parse", "HEAD")
+    assert git(path, "status", "--porcelain") == ""
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    assert len(calls(["gh", "release", "edit"])) == 1
+    steps = (HOME / "steps").read_text()
+    assert steps.count("brew install tool") == 1, steps
+    assert steps.count("gate tool") == 2 and steps.count("build tool") == 2, steps
+
+
+def restart_cleanup():
+    programs()
+    pause_points()
+    path = checkout("tool")
+    push_points(path)
+    ENV.update(MODE="queued", RELEASE_WAIT_LIMIT="0")
+    plan_id = cli("plan", "tool")["id"]
+    interrupt(plan_id, "cancel", "cancelling")
+    interrupt(plan_id, "removed", "retiring")
+    result = cli("run", plan_id, code=75)
+    assert result["runner"] and not tagged(path), result
+    assert len(calls(["gh", "run", "cancel"])) == 2
+    assert len(calls(["gh", "workflow", "run"])) == 2
+    assert cli("plan", "tool")["id"] != plan_id
+
+
+def restart_private():
+    programs()
+    pause_points()
+    ENV.update(MODE="split", PRIVATE="tool")
+    path = checkout("tool", 'publish = "self"')
+    plan_id = cli("plan", "tool")["id"]
+    interrupt(plan_id, "self", "publish")
+    assert cli("run", plan_id)["ok"] and tagged(path)
+    assert published("tool")["body"] == "1.9.10"
+    assert (HOME / "steps").read_text().count("publish tool") == 1
+
+
+def race():
+    programs()
+    pause_points()
+    first = checkout("race")
+    other = HOME / "other"
+    (other / "bin").mkdir(parents=True)
+    second = other / "Developments/race"
+    second.mkdir(parents=True)
+    git(second, "init", "-q", "-b", "main")
+    git(second, "remote", "add", "origin", str(remote(first)))
+    git(second, "fetch", "-q", "origin")
+    git(second, "merge", "--ff-only", "--no-edit", "origin/main")
+    for path in (first, second):
+        executable(path / ".git/hooks/pre-push", '"$TEST_WORLD/pause" competing')
+    env = dict(ENV, HOME=str(other), XDG_DATA_HOME=str(other / "data"),
+               PATH=str(other / "bin") + os.pathsep + ENV["PATH"])
+    a = cli("plan", "race")["id"]
+    b = json.loads(subprocess.run([EXE, "--json", "plan", "race"], cwd=other, env=env,
+                                  check=True, capture_output=True, text=True, timeout=30).stdout)["id"]
+    procs = (start(a, "competing"), start(b, "competing", env))
+    try:
+        for proc, home in zip(procs, (HOME, other)):
+            await_pause(proc, home)
+    finally:
+        for home in (HOME, other):
+            (home / "go").touch()
+    answers = [proc.communicate(timeout=60) for proc in procs]
+    assert sorted(proc.returncode for proc in procs) == [0, 1], answers
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    assert len(calls(["gh", "release", "edit"])) == 1
+    ref = git(remote(first), "rev-parse", "v1.9.10")
+    assert git(remote(first), "rev-parse", "v1.9.10^{}") == git(first, "rev-parse", "HEAD")
+    for i, proc in enumerate(procs):
+        result = json.loads(answers[i][0])
+        if proc.returncode == 0:
+            assert result["ok"] and ((HOME, other)[i] / "installed/race").exists()
+        else:
+            assert not result["ok"] and not ((HOME, other)[i] / "installed/race").exists()
+            assert ref not in str(result)
+    assert not calls(["gh", "release", "delete"])
+
+
+def swap():
+    programs()
+    path = checkout("contest")
+    old = git(path, "rev-parse", "HEAD^")
+    # Simulate another writer on the file remote after the receive-pack
+    # advertisement but before it acquires the ref lock.
+    executable(path / ".git/hooks/pre-push", r'''
+while read -r src new dst prev; do
+    if [ "$src" = "(delete)" ]; then
+        test "$dst" = refs/tags/v1.9.10
+        git --git-dir="$TEST_WORLD/contest.git" update-ref "$dst" "$REPLACEMENT" "$prev"
+        echo checked >> "$HOME/steps"
+    fi
+done
+''')
+    ENV.update(MODE="code", REPLACEMENT=old)
+    saved = cli("plan", "contest")
+    row = cli("run", saved["id"], code=1)["repositories"][0]
+    assert "checked" in (HOME / "steps").read_text(), row
+    assert "removal" in row["reason"], row
+    assert git(remote(path), "rev-parse", "v1.9.10") == old
+    assert cli("run", saved["id"], code=1)["repositories"][0]["state"] == "void"
+    assert git(remote(path), "rev-parse", "v1.9.10") == old
+    assert len(calls(["gh", "workflow", "run"])) == 1
 
 
 if __name__ == "__main__":

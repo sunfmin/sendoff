@@ -116,3 +116,28 @@ async test "a private publisher gets its build and version only, both signed Mac
 async test "a failed publisher only loses a tag when neither source nor tap became public" {
   scenario("self_fail")
 }
+
+///|
+async test "a kill at each release step resumes with one version commit, tag, dispatch, notes edit and install" {
+  scenario("restart")
+}
+
+///|
+async test "a kill during cancellation and after tag removal resumes without cancelling or deleting twice" {
+  scenario("restart_cleanup")
+}
+
+///|
+async test "a killed private publisher is reconciled from the tap and never invoked twice" {
+  scenario("restart_private")
+}
+
+///|
+async test "two machines reach the push together and only the owner of the annotated tag publishes" {
+  scenario("race")
+}
+
+///|
+async test "the pre-push and receive-pack checks preserve a replacement even during cleanup" {
+  scenario("swap")
+}

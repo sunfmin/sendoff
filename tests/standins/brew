@@ -27,7 +27,10 @@ elif action in ("install", "upgrade"):
     version = publication["version"]
     installed.parent.mkdir(exist_ok=True)
     installed.write_text(version)
-    exe.write_text(f"#!/bin/sh\necho {name} {version}\n")
+    exe.write_text('#!/bin/sh\nif [ "${STOP_AT:-}" = version-check ]; then '
+                   '"$TEST_WORLD/pause" version-check; fi\n' + f"echo {name} {version}\n")
     exe.chmod(0o755)
+    if os.getenv("STOP_AT") == "install":
+        os.execv(str(home / "pause"), ["pause", "install"])
 else:
     sys.exit(2)
