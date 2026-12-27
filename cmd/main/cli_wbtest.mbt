@@ -271,3 +271,8 @@ async test "replanning a partial batch verifies an unchanged published prerequis
 async test "an unpublished tag is neither a release base nor a satisfied prerequisite" {
   scenario("dead_base")
 }
+
+///|
+async test "an unreadable origin blocks its dependents and a later visibility change voids only unfinished releases" {
+  scenario("partial_void")
+}

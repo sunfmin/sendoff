@@ -331,10 +331,12 @@ def refusals():
 
 def private_plan():
     programs()
-    ENV["PRIVATE"] = "quiet"
+    ENV["PRIVATE"] = "quiet unsafe"
     checkout("quiet", 'publish = "self"\n', titles=["Internal change"])
-    plan = cli("plan", "quiet")
+    checkout("unsafe", titles=["Internal change"])
+    plan = cli("plan", "quiet", "unsafe")
     assert plan["order"] == ["quiet"], plan
+    assert "private source" in plan["repositories"][1]["reason"], plan
     row = plan["repositories"][0]
     assert row["notes"] == "1.9.10" and row["commits"][0]["title"] == ""
     assert "Internal change" not in str(plan) + str(cli("db", "export"))
@@ -354,6 +356,48 @@ def void():
     assert cli("status")["repositories"] == answer["repositories"]
     assert cli("run", saved["id"], code=1)["changed"] is False
     assert cli("plan", "first", "second")["id"] != saved["id"]
+    # Keep the default branch fixed. Change only the base commit, then
+    # only the version, without touching the proposed v1.9.10.
+    for name, tag, commitish in [("moved", "v1.9.9", "HEAD"), ("newer", "v1.9.11", "HEAD^")]:
+        path = checkout(name)
+        plan = cli("plan", name)
+        base = git(path, "rev-parse", commitish)
+        git(remote(path), "update-ref", "refs/tags/" + tag, base)
+        row = cli("run", plan["id"], code=1)["repositories"][0]
+        assert row["state"] == "void" and tag in row["reason"] and base in row["reason"], row
+        assert git(remote(path), "rev-parse", "HEAD") == plan["repositories"][0]["head"]
+        assert not tagged(path)
+    assert not (HOME / "steps").exists()
+
+
+def partial_void():
+    programs()
+    other = checkout("other")
+    parser = checkout("parser")
+    editor = checkout("editor", 'needs = ["parser"]')
+    dirty = checkout("dirty")
+    (dirty / "untracked").write_text("work")
+    plan = cli("plan", "other", "parser", "editor", "dirty")
+    assert plan["order"] == ["other", "parser", "editor"], plan
+    # The origin recovers during the independent push. A failed preflight
+    # must still keep this repository and its dependent out of this run.
+    git(remote(parser), "symbolic-ref", "HEAD", "refs/heads/missing")
+    executable(other / ".git/hooks/pre-push",
+               'git --git-dir="$TEST_WORLD/parser.git" symbolic-ref HEAD refs/heads/main')
+    rows = cli("run", plan["id"], code=1)["repositories"]
+    assert [r["state"] for r in rows] == ["done", "failed", "blocked", "refused"], rows
+    assert "origin" in rows[1]["reason"] and "parser" in rows[2]["reason"]
+    assert rows[3]["reason"] == plan["repositories"][3]["reason"]
+    assert tagged(other) and git(remote(parser), "rev-parse", "HEAD") == git(parser, "rev-parse", "HEAD")
+    ENV["PRIVATE"] = "parser"
+    voided = cli("run", plan["id"], code=1)["repositories"]
+    assert voided[0] == rows[0] and voided[3] == rows[3], voided
+    assert all(r["state"] == "void" and "visibility" in r["reason"] for r in voided[1:3]), voided
+    assert cli("status", plan["id"])["repositories"] == voided
+    assert not cli("run", plan["id"], code=1)["changed"]
+    assert not any(tagged(path) for path in (parser, editor, dirty))
+    assert (HOME / "steps").read_text().count("gate ") == 1
+    assert len(calls(["gh", "workflow", "run"])) == 1
 
 
 def gate():
