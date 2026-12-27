@@ -30,3 +30,14 @@ faults = ["missing"]
 name = "missing-executable"
 fault = "missing"
 args = ["-archs", "absent"]
+
+[[standin]]
+name = "gh"
+run = ["tests/standins/gh"]
+real = ["gh"]
+faults = ["bad-option"]
+
+[[standin.case]]
+name = "reject-unknown-option-before-a-request"
+fault = "bad-option"
+args = ["repo", "view", "--invalid-argument"]

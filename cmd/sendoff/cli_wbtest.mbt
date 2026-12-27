@@ -41,3 +41,8 @@ async test "the binary reports missing tools and refuses an unconfirmed release"
 async test "the gate checks the actual offline build and refuses a broken formula" {
   scenario("offline")
 }
+
+///|
+async test "a saved plan lists numeric ranges and gates in dependency order" {
+  scenario("plan")
+}

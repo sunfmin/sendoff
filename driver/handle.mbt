@@ -49,13 +49,38 @@ pub async fn handle(
       Doctor => doctor(db)
       Db(Export) => @service.handle(Db(Export), db~)
       Changes(since~) => @service.handle(Changes(since~), db~)
-      Status(_) | Run(..) =>
-        return @release.refuse(UnknownPlan, "no matching plan")
-      Plan(..) => return @release.refuse(Contract, "no repository")
+      Plan(repo~, also~, root~, dry_run~) => {
+        let draft = plan(root, [repo, ..also])
+        let store = @db.open(db, migrations=@core.migrations)
+        defer store.close()
+        return save(store, draft, dry_run)
+      }
+      Status(id~) => return saved_batch(db, id, false, true)
+      Run(id~, dry_run~) => return saved_batch(db, Some(id), true, dry_run)
       Check(dir~, tag~) => return check(dir.unwrap_or("."), tag)
     }
     @release.answer(ToJson::to_json(answer))
   } catch {
+    @db.Newer(..) =>
+      @release.answer(
+        ToJson::to_json(
+          @core.Answer::refuse(
+            StoreNewer,
+            "a newer version created this store",
+            "upgrade sendoff",
+          ),
+        ),
+      )
+    @db.Failed(_) =>
+      @release.answer(
+        ToJson::to_json(
+          @core.Answer::refuse(
+            BadStore,
+            "cannot use the local store",
+            "check --db and its permissions",
+          ),
+        ),
+      )
     Problem(why) => @release.refuse(Contract, why)
     _ => @release.refuse(Unavailable, "could not inspect this host")
   }

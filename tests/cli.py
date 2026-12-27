@@ -51,6 +51,9 @@ def programs():
         if tool.is_file():
             (BIN / tool.name).symlink_to(tool)
     assert ENV["GIT_ALLOW_PROTOCOL"] == "file"
+    ENV.update(TEST_WORLD=str(HOME), GIT_AUTHOR_NAME="Fixture",
+               GIT_COMMITTER_NAME="Fixture", GIT_AUTHOR_EMAIL="ci@example.invalid",
+               GIT_COMMITTER_EMAIL="ci@example.invalid")
 
 
 def executable(path, body):
@@ -117,6 +120,72 @@ def offline():
     (path / "sendoff.toml").unlink()
     assert "sendoff.toml" in cli("check", cwd=path, code=1)["error"]
     assert not (HOME / "data").exists() and not (HOME / "calls").exists()
+
+
+def git(path, *args):
+    assert path.resolve().is_relative_to(HOME.resolve())
+    return subprocess.run(["git", *args], cwd=path, env=ENV, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def remote(path):
+    return HOME / (path.name + ".git")
+
+
+def sync(path):
+    git(remote(path), "fetch", "-q", str(path), "refs/heads/*:refs/heads/*",
+        "refs/tags/*:refs/tags/*")
+
+
+def commit(path, title):
+    git(path, "add", "--", "gate.sh", "packaging", "sendoff.toml")
+    git(path, "commit", "--allow-empty", "-qm", title)
+    return git(path, "rev-parse", "HEAD")
+
+
+def checkout(name, config="", titles=("Improve help",), tag="v1.9.9", branch="main"):
+    path = project(name, config)
+    git(path, "init", "-q", "-b", branch)
+    git(path, "init", "-q", "--bare", "-b", branch, str(remote(path)))
+    git(path, "remote", "add", "origin", str(remote(path)))
+    commit(path, "Initial build")
+    if tag:
+        git(path, "tag", "-a", tag, "-m", "Earlier release")
+    for title in titles:
+        commit(path, title)
+    sync(path)
+    return path
+
+
+def plan():
+    programs()
+    editor = checkout("editor", 'needs = ["parser"]\n', titles=["Read tabs", "Fix quotes"])
+    parser = checkout("parser", tag="v0.9.99")
+    git(parser, "tag", "v0.10.0", "HEAD~1")
+    sync(parser)
+    before = git(editor, "show-ref")
+    draft = cli("plan", "editor", "parser@2.0.0", "--root", str(ROOT), "--dry-run")
+    assert draft["order"] == ["parser", "editor"], draft
+    assert cli("db", "export")["tables"]["plans"] == []
+    plan = cli("plan", "editor", "parser@2.0.0")
+    assert plan["order"] == draft["order"] and plan["changed"] and plan["id"]
+    rows = {row["repo"]: row for row in plan["repositories"]}
+    assert rows["editor"]["needs"] == ["parser"]
+    assert rows["editor"]["from"] == "1.9.9" and rows["editor"]["to"] == "1.9.10"
+    assert rows["parser"]["from"] == "0.10.0" and rows["parser"]["to"] == "2.0.0"
+    assert [c["title"] for c in rows["editor"]["commits"]] == ["Read tabs", "Fix quotes"]
+    assert rows["editor"]["notes"] == "Read tabs\nFix quotes"
+    again = cli("plan", "editor", "--also", "parser@2.0.0")
+    assert not again["changed"] and again["id"] == plan["id"]
+    status = cli("status")
+    assert status["id"] == plan["id"] and cli("status", plan["id"]) == status
+    assert all(item["state"] == "planned" for item in status["repositories"])
+    assert not cli("changes", "--since", status["cursor"])["changes"]
+    calls = (HOME / "calls").read_text()
+    assert cli("run", plan["id"], "--dry-run")["id"] == plan["id"]
+    assert (HOME / "calls").read_text() == calls
+    assert git(editor, "show-ref") == before and not (HOME / "steps").exists()
+    assert git(editor, "status", "--porcelain") == ""
 
 
 if __name__ == "__main__":

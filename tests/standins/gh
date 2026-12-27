@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""The release workflow seen through gh. No GitHub access or login."""
+import json
+import os
+from pathlib import Path
+import sys
+
+args = sys.argv[1:]
+if args == ["repo", "view", "--invalid-argument"]:
+    sys.exit(1)
+home = Path(os.environ["TEST_WORLD"])
+with (home / "calls").open("a") as log:
+    print(json.dumps(["gh", *args]), file=log)
+
+if args[:2] == ["repo", "view"]:
+    name = Path.cwd().name
+    assert args[2:] == ["--json", "nameWithOwner,isPrivate,defaultBranchRef"]
+    print(json.dumps(dict(nameWithOwner="tools/" + name,
+                          isPrivate=name in os.environ.get("PRIVATE", "").split(),
+                          defaultBranchRef={"name": os.getenv("DEFAULT", "main")})))
+else:
+    sys.exit(2)
