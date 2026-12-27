@@ -149,9 +149,11 @@ def project(name, config=""):
     (path / "packaging").mkdir(parents=True)
     (path / "sendoff.toml").write_text(config)
     executable(path / "gate.sh", 'echo gate >> "$HOME/steps"')
-    executable(path / "packaging/release.sh", r'''
+    header = r'''
 name=${PWD##*/}
 echo "$1 $name $2" >> "$HOME/steps"
+'''
+    publisher = r'''
 if [ "$1" = publish ]; then
     test "$TEST_WORLD" = "$HOME"
     test -x "$3/$name" && test -f "$4"
@@ -160,6 +162,8 @@ if [ "$1" = publish ]; then
     case "${MODE:-}" in partial|complete) echo 'private output' >&2; exit 1;; esac
     exit 0
 fi
+''' if 'publish = "self"' in config else ''
+    executable(path / "packaging/release.sh", header + publisher + r'''
 test "$1" = build
 test "$CARGO_NET_OFFLINE" = true
 test "${BROKEN:-}" != build || { echo private-diagnostic >&2; exit 1; }
@@ -783,6 +787,24 @@ def verify():
     assert len(calls(["gh", "workflow", "run"])) == len(calls(["gh", "release", "edit"])) == 1
     assert not calls(["gh", "release", "delete"])
     assert (HOME / "steps").read_text().count("brew install tool") == 2
+
+
+def migration():
+    programs()
+    first = checkout("first")
+    later = checkout("later", 'needs = ["first"]')
+    (later / "sendoff.toml").unlink()
+    legacy = later / "packaging/release.sh"
+    executable(legacy, 'exit 3')
+    assert 'publish' not in (first / "packaging/release.sh").read_text()
+    assert cli("check", cwd=first)["publish"] == "tap"
+    alone = cli("plan", "first")
+    assert alone["order"] == ["first"]
+    assert cli("run", alone["id"])["ok"]
+    assert tagged(first) and not tagged(later) and legacy.read_text().endswith("exit 3\n")
+    assert cli("plan", "later")["order"] == []
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    assert "later" not in (HOME / "steps").read_text()
 
 
 if __name__ == "__main__":

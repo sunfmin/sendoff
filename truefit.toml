@@ -217,3 +217,52 @@ name = "next-version"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:6"
 says = "The fix is the next version."
 check = ["test a public version or a tag held by another release is never claimed even at the same commit","test plan names each refusal, the conflicting commit and the cycle without writing to origin","test patches are bounded and ordered numerically"]
+
+[[promise]]
+name = "file-per-repository"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:3"
+says = "A repository carries a small file that says how it is released, and which other tools its gate runs."
+check = ["test a repository can take all defaults or name just its exceptions","test the gate checks the actual offline build and refuses a broken formula","test a saved plan lists numeric ranges and gates in dependency order"]
+
+[[promise]]
+name = "dependency-order"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:3"
+says = "`sendoff` computes the order from these. There is no central list to keep in step."
+check = ["test a saved plan lists numeric ranges and gates in dependency order","test plan names each refusal, the conflicting commit and the cycle without writing to origin","test only verified prerequisites unblock a repository","test one tool with only build goes first while unmigrated tools stay untouched"]
+
+[[promise]]
+name = "verify-before-dependents"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:4"
+says = "A new version is installed on this machine and its `--version` checked before what depends on it is released."
+check = ["test a release failure blocks only its dependents until the new local command answers with its version","test a completed row reads live facts again and repairs this installation without republishing","test bad formula, archive, architecture, signature, download and brew failures never roll back a release"]
+
+[[promise]]
+name = "one-machine"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:4"
+says = "Other machines are left alone."
+check = ["test two machines reach the push together and only the owner of the annotated tag publishes"]
+
+[[promise]]
+name = "failure-isolation"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:5"
+says = "A failure stops the repositories that depend on it. The others go on, and the answer reports all of them."
+check = ["test a release failure blocks only its dependents until the new local command answers with its version"]
+
+[[promise]]
+name = "publisher-contract"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:6"
+says = "A repository keeps only its `build`. One that signs and publishes by itself keeps `publish` too, and gets its own credentials: `sendoff` handles no signing key."
+check = ["test one tool with only build goes first while unmigrated tools stay untouched","test a private publisher gets its build and version only, both signed Mac archives are checked","test a failed publisher only loses a tag when neither source nor tap became public","test unknown, duplicate and unsafe release settings are refused"]
+
+[[promise]]
+name = "single-release-sequence"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:7"
+says = "The rest of an old release script is deleted as its repository moves over, so the sequence never has two homes."
+check = ["test one tool with only build goes first while unmigrated tools stay untouched","test a private publisher gets its build and version only, both signed Mac archives are checked","test tag once, publish the approved notes, verify the tap, install and skip on rerun"]
+
+[[promise]]
+name = "owner-rollout"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:7"
+says = "One repository moves first and is released once for real. The others follow in batches, and `tide-cli`'s template last."
+kept = "The owner controls the order of real releases and adoption in other repositories. This suite can exercise the first tool and subsequent batches on file remotes. It cannot authorize or attest to that external rollout."
+kept_forever = true

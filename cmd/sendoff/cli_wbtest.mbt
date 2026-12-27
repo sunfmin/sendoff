@@ -156,3 +156,8 @@ async test "a release failure blocks only its dependents until the new local com
 async test "bad formula, archive, architecture, signature, download and brew failures never roll back a release" {
   scenario("verify")
 }
+
+///|
+async test "one tool with only build goes first while unmigrated tools stay untouched" {
+  scenario("migration")
+}
