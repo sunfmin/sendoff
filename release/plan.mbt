@@ -138,7 +138,7 @@ pub fn Plan::preview(self : Plan, id : String, changed : Bool) -> Answer {
     .map(e => e.repo)
     .collect()
   let rows = self.repositories.map(e => {
-    let row : Json = {
+    let row : Map[String, Json] = {
       "repo": Json::string(e.repo),
       "from": Json::string(e.previous),
       "to": Json::string(e.target),
@@ -148,7 +148,10 @@ pub fn Plan::preview(self : Plan, id : String, changed : Bool) -> Answer {
       "needs": ToJson::to_json(e.config.needs),
       "reason": Json::string(e.reason),
     }
-    row
+    if e.reason == "" && e.config.after is Some(name) {
+      row["after"] = Json::string(name)
+    }
+    Json::object(row)
   })
   let fields : Map[String, Json] = {
     "id": if id == "" {

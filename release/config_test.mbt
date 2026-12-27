@@ -1,6 +1,14 @@
 ///|
 test "a repository can take all defaults or name just its exceptions" {
   assert_eq(@release.config("# the defaults\n"), Ok(@release.defaults))
+  let saved : Json = {
+    "needs": [],
+    "archs": "x86_64 arm64",
+    "version_file": "",
+    "publish": "tap",
+  }
+  assert_eq(@json.from_json(saved), @release.defaults)
+  assert_eq(ToJson::to_json(@release.defaults), saved)
   let file =
     #|needs = [
     #|  "alpha", # another CLI
@@ -9,6 +17,7 @@ test "a repository can take all defaults or name just its exceptions" {
     #|archs = "arm64"
     #|version_file = "Cargo.toml"
     #|publish = "self"
+    #|after = "scoop"
   assert_eq(
     @release.config(file),
     Ok({
@@ -16,6 +25,7 @@ test "a repository can take all defaults or name just its exceptions" {
       archs: "arm64",
       version_file: "Cargo.toml",
       publish: "self",
+      after: Some("scoop"),
     }),
   )
 }

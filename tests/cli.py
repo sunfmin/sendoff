@@ -195,7 +195,7 @@ EOF
 
 def offline():
     programs()
-    path = project("example", 'needs = ["reader"]\narchs = "arm64"\n')
+    path = project("example", 'needs = ["reader"]\narchs = "arm64"\nafter = "notify"\n')
     ENV.update(TEST_ARCHS="arm64", DEPENDS="depends_on arch: :arm64")
     result = cli("check", "--tag", "v1.2.3", cwd=path)
     assert result == dict(repo="example", version="1.2.3", archs="arm64",
@@ -216,6 +216,9 @@ def offline():
             del ENV[key]
         else:
             ENV[key] = previous
+    for word in ("build", "publish", "", "A", "two words", "a-b", "a1", "a;exit"):
+        (path / "sendoff.toml").write_text(f'after = "{word}"')
+        assert "after" in cli("check", cwd=path, code=1)["error"], word
     (path / "sendoff.toml").write_text("release = true")
     assert "sendoff.toml" in cli("check", cwd=path, code=1)["error"]
     (path / "sendoff.toml").unlink()
@@ -281,7 +284,7 @@ def checkout(name, config="", titles=("Improve help",), tag="v1.9.9", branch="ma
 def plan():
     programs()
     editor = checkout("editor", 'needs = ["parser"]\n', titles=["Read tabs", "Fix quotes"])
-    parser = checkout("parser", tag="v0.9.99")
+    parser = checkout("parser", 'after = "scoop"', tag="v0.9.99")
     git(parser, "tag", "v0.10.0", "HEAD~1")
     (HOME / "parser.prior").write_text("v0.10.0")
     sync(parser)
@@ -292,6 +295,7 @@ def plan():
     plan = cli("plan", "editor", "parser@2.0.0")
     assert plan["order"] == draft["order"] and plan["changed"] and plan["id"]
     rows = {row["repo"]: row for row in plan["repositories"]}
+    assert rows["parser"]["after"] == "scoop" and not rows["editor"].get("after")
     assert rows["editor"]["needs"] == ["parser"]
     assert rows["editor"]["from"] == "1.9.9" and rows["editor"]["to"] == "1.9.10"
     assert rows["parser"]["from"] == "0.10.0" and rows["parser"]["to"] == "2.0.0"

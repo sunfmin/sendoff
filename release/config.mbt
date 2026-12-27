@@ -1,12 +1,13 @@
 ///|
-/// The four choices a checkout can make. Both entry points and the
-/// workflow name are conventions, never shell commands from a file.
+/// The script and workflow names are conventions. A checkout can name
+/// a subcommand, never a shell command.
 #derive(Eq, Debug, ToJson, @json.FromJson)
 pub(all) struct Config {
   needs : FixedArray[String]
   archs : String
   version_file : String
   publish : String
+  after : String?
 }
 
 ///|
@@ -15,6 +16,7 @@ pub let defaults : Config = {
   archs: "x86_64 arm64",
   version_file: "",
   publish: "tap",
+  after: None,
 }
 
 ///|
@@ -109,6 +111,16 @@ pub fn config(text : String) -> Result[Config, String] {
         config = { ..config, archs, }
       ("publish", Some(publish)) if publish == defaults.publish ||
         publish == "self" => config = { ..config, publish, }
+      ("after", word) => {
+        guard word is Some(name) &&
+          !(name is ("" | "build" | "publish")) &&
+          name.iter().all(ch => ch is ('a'..<='z')) else {
+          return Err(
+            "\{at} after needs one lowercase word other than build or publish",
+          )
+        }
+        config = { ..config, after: word, }
+      }
       ("version_file", Some(version_file)) if version_file
         is ("" | "VERSION" | "moon.mod" | "Cargo.toml") =>
         config = { ..config, version_file, }
