@@ -315,5 +315,77 @@ def publish():
     assert not calls(["gh", "release", "delete"])
 
 
+def trial(name, mode, code=1, **options):
+    path = checkout(name)
+    ENV.update(MODE=mode, **options)
+    saved = cli("plan", name)
+    answer = cli("run", saved["id"], code=code)
+    row = answer["repositories"][0]
+    assert answer["ok"] == (code == 0), answer
+    assert answer.get("runner", False) == (code == 75), answer
+    return path, row, saved["id"]
+
+
+def tagged(path):
+    return git(remote(path), "tag", "--list", "v1.9.10") != ""
+
+
+def runner():
+    programs()
+    path, row, plan_id = trial("tool", "starved", 75)
+    assert not tagged(path), row
+    assert row["run"] == "9000000002" and "runner" in row["reason"], row
+    assert len(calls(["gh", "workflow", "run"])) == 2
+    assert not calls(["gh", "run", "cancel"])
+    assert [a for a in calls(["gh", "api"]) if "annotations" in a[2]]
+    assert not cli("run", plan_id, code=75)["changed"]
+    assert len(calls(["gh", "workflow", "run"])) == 2
+    recovered, row, _ = trial("ready", "retry", 0)
+    assert tagged(recovered) and row["run"] == "9000000002", row
+    assert len(calls(["gh", "workflow", "run"])) == 4
+    assert "private output" not in str(cli("db", "export"))
+
+
+def red():
+    programs()
+    for mode in ("mixed", "cancelled", "skipped", "unreadable", "code"):
+        path, row, _ = trial(mode, mode)
+        assert not tagged(path), row
+        assert row["run"] == "9000000001" and "gh run view" in row["reason"], row
+        assert len(published(mode)["runs"]) == 1
+        assert "private output" not in str(row)
+    assert len(calls(["gh", "workflow", "run"])) == 5
+    assert not calls(["gh", "run", "cancel"])
+
+
+def timed():
+    programs()
+    for mode, code, count in [("queued", 75, 2), ("busy", 75, 2),
+                              ("afterlost", 75, 2), ("approval", 1, 1),
+                              ("pending", 1, 1), ("running", 1, 1),
+                              ("cancelpeer", 1, 1), ("cancelerror", 1, 1)]:
+        path, row, _ = trial(mode, mode, code, RELEASE_WAIT_LIMIT="0")
+        assert tagged(path) == (mode == "cancelerror"), row
+        assert len(published(mode)["runs"]) == count, row
+        assert row["state"] == "failed", row
+    assert len(calls(["gh", "run", "cancel"])) == 10
+
+
+def observe():
+    programs()
+    old = {"databaseId": 8999999999, "status": "completed",
+           "conclusion": "failure", "displayTitle": "newest v1.9.10"}
+    (HOME / "newest.json").write_text(json.dumps({"runs": [old]}))
+    path, row, _ = trial("newest", "flaky", 0, RELEASE_WAIT_LIMIT="30")
+    assert tagged(path) and row["run"] == "9000000002", row
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    assert len(calls(["gh", "run", "view"])) >= 2
+    path, row, plan_id = trial("maybe", "absent", RELEASE_WAIT_LIMIT="0")
+    assert tagged(path) and "no new" in row["reason"], row
+    assert cli("run", plan_id, code=1)["repositories"][0]["run"] == ""
+    assert len(calls(["gh", "workflow", "run"])) == 2
+    assert "private output" not in str(cli("db", "export"))
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

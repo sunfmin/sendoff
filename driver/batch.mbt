@@ -90,9 +90,12 @@ async fn Job::validate(self : Job) -> Checkout {
     branch=tree.branch == e.branch && remote.branch == e.branch,
     clean=!tree.dirty,
     head=tree.head == expected || resuming_version,
-    origin=remote.head == e.head ||
-      (p.tag_object != "" && remote.head == expected),
-    tag=own_tag || (tag is None && p.attempts == 0),
+    origin=if own_tag {
+      remote.head == expected
+    } else {
+      remote.head == e.head || (p.tag_object != "" && remote.head == expected)
+    },
+    tag=own_tag || (tag is None && (p.attempts == 0 || p.step == "retiring")),
     history=base.version == e.previous && base.commit == e.base,
   )
   let why = match change {
@@ -147,7 +150,8 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
   let ready = FixedArray::make(jobs.length(), false)
   let unavailable = FixedArray::make(jobs.length(), false)
   for job in jobs {
-    if job.progress().state is ("refused" | "done") {
+    if job.progress().state is ("refused" | "done") ||
+      job.progress().step == "retired" {
       continue
     }
     try job.validate() |> ignore catch {
@@ -167,7 +171,7 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
   }
   for i, job in jobs {
     let p = job.progress()
-    if p.state == "refused" || unavailable[i] {
+    if p.state == "refused" || p.step == "retired" || unavailable[i] {
       continue
     }
     if p.state == "done" {

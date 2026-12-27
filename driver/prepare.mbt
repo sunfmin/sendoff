@@ -55,6 +55,10 @@ async fn Job::version_commit(self : Job, work : String) -> String {
 ///|
 async fn Job::perform(self : Job) -> Unit {
   let e = self.entry
+  if self.progress().step == "retiring" {
+    @scratch.with_dir("cleanup", async fn(work) { self.retire(work) })
+    return
+  }
   let tree = self.validate()
   if self.progress().commit == "" {
     self.step("version")

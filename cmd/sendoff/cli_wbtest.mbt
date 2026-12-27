@@ -71,3 +71,23 @@ async test "a failing gate is on the exact version commit and prevents every pus
 async test "tag once, publish the approved notes, verify the tap, install and skip on rerun" {
   scenario("publish")
 }
+
+///|
+async test "one retry for an unstarted job, then 75 and removal of just our unpublished tag" {
+  scenario("runner")
+}
+
+///|
+async test "a failed started job, cancellation, skipped jobs and unreadable jobs never authorize a retry" {
+  scenario("red")
+}
+
+///|
+async test "only queued or in-progress unstarted jobs indicate runner starvation at timeout" {
+  scenario("timed")
+}
+
+///|
+async test "a lost dispatch reply and transient reads never select the previous run or issue a second request" {
+  scenario("observe")
+}

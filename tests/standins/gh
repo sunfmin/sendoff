@@ -32,6 +32,33 @@ def missing():
     sys.exit(1)
 
 
+def fail_read(key):
+    count = data.get(key, 0)
+    data[key] = count + 1
+    save()
+    if count == 0:
+        print('{"message": "private output"}')
+        print("gh: unavailable (HTTP 500)", file=sys.stderr)
+        sys.exit(1)
+
+
+def jobs():
+    def job(i, outcome, started=False):
+        return dict(id=8000000000 + i, conclusion=outcome, runner_id=i if started else None,
+                    steps=[dict(name="stage", conclusion=outcome)] if started else [])
+    unstarted = job(1, "failure")
+    success = job(2, "success", True)
+    failed = job(3, "failure", True)
+    cancelled = job(4, "cancelled", True)
+    skipped = job(5, "skipped")
+    active = job(6, None, True)
+    return {"mixed": [failed, unstarted], "code": [failed],
+            "skipped": [success, skipped], "running": [active],
+            "afterlost": [active] if len(data["runs"]) > 1 else [unstarted],
+            "cancelpeer": [unstarted, cancelled],
+            "starved": [unstarted, success, skipped, cancelled]}.get(mode, [unstarted, success])
+
+
 def publish(tag):
     version = tag[1:]
     archive = home / (name + ".tar.gz")
@@ -64,24 +91,61 @@ elif args[:2] == ["run", "list"]:
         assert args[args.index("--event") + 1] == "workflow_dispatch"
         other = dict(databaseId=99999999998, displayTitle="no match",
                      status="completed", conclusion="success")
-        print(json.dumps([other, *data["runs"]]))
+        runs = data["runs"]
+        if mode == "flaky" and len(runs) == 2:
+            fail_read("list")
+            if data["list"] == 2:
+                runs = runs[:-1]
+        print(json.dumps([other, *runs]))
 elif args[:3] == ["workflow", "run", "release.yml"]:
     assert args[3:7] == ["-R", tap, "-f", "repo=" + name]
     tag = args[8].split("=")[1]
     run = dict(databaseId=9000000001 + len(data["runs"]),
                displayTitle=name + " " + tag, status="queued", conclusion="")
+    if mode == "absent":
+        sys.exit(1)
     data["runs"].append(run)
+    save()
+    if mode == "flaky":
+        print("private output", file=sys.stderr)
+        sys.exit(1)
+elif args[:2] == ["run", "cancel"]:
+    assert args[2:] == [str(data["runs"][-1]["databaseId"]), "-R", tap]
+    if mode == "cancelerror":
+        sys.exit(1)
+    data["runs"][-1].update(status="completed", conclusion="cancelled")
     save()
 elif args[:2] == ["run", "view"]:
     assert args[2] == str(data["runs"][-1]["databaseId"])
     run = data["runs"][-1]
     if run["status"] != "completed":
-        run.update(status="completed", conclusion="success")
-        publish(run["displayTitle"].split()[1])
+        if mode == "flaky":
+            fail_read("view")
+        if (mode in ("starved", "mixed", "code", "skipped", "unreadable", "cancelled")
+                or (mode in ("afterlost", "retry") and len(data["runs"]) == 1)):
+            outcome = "cancelled" if mode == "cancelled" else "failure"
+            run.update(status="completed", conclusion=outcome)
+        elif mode in ("busy", "running", "afterlost", "cancelpeer"):
+            run["status"] = "in_progress"
+        elif mode in ("pending", "approval"):
+            run["status"] = "waiting" if mode == "approval" else "pending"
+        elif mode not in ("queued", "cancelerror"):
+            run.update(status="completed", conclusion="success")
+            publish(run["displayTitle"].split()[1])
+        save()
     print(json.dumps(run))
 elif args[0] == "api":
     path = args[1]
-    if "/contents/Formula/" in path:
+    if "/actions/runs/" in path and "/jobs" in path:
+        if mode == "unreadable":
+            print(json.dumps({"jobs": jobs(), "total_count": len(jobs())}))
+            sys.exit(1)
+        if mode == "retry":
+            fail_read("jobs")
+        print(json.dumps({"jobs": jobs(), "total_count": len(jobs())}))
+    elif "/check-runs/" in path and "/annotations" in path:
+        print(json.dumps([dict(annotation_level="failure", message="private output")]))
+    elif "/contents/Formula/" in path:
         assert path == f"repos/{tap}/contents/Formula/{name}.rb"
         assert "Accept: application/vnd.github.raw" in args
         if "formula" not in data:

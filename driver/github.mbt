@@ -46,7 +46,12 @@ async fn Job::read_gh(
   args : Array[String],
   missing~ : Bool = false,
 ) -> String {
-  let start = seconds()
+  let p = self.progress()
+  let start = if p.since > 0 && p.step is ("dispatch" | "workflow") {
+    p.since
+  } else {
+    seconds()
+  }
   for attempt in 0..<5 {
     let ran = invoke(self.dir, "gh", args, stderr=Collect)
     if ran.exit_code == 0 {

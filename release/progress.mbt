@@ -78,9 +78,11 @@ pub fn Batch::report(
     fields["ok"] = Json::boolean(ok)
     fields["changed"] = Json::boolean(changed)
     if !ok &&
-      self.progress.any(p => p.runner) &&
+      self.progress.any(p => p.runner && p.step == "retired") &&
       self.progress.all(p => {
-        p.runner || p.state == "done" || p.state == "blocked"
+        (p.runner && p.step == "retired") ||
+        p.state == "done" ||
+        p.state == "blocked"
       }) {
       fields["runner"] = Json::boolean(true)
     }

@@ -1,0 +1,188 @@
+///|
+priv enum Workflow {
+  Finished(String)
+  Active(String)
+}
+
+///|
+async fn Job::view_run(self : Job, id : String) -> Workflow {
+  let text = self.read_gh([
+    "run",
+    "view",
+    id,
+    "-R",
+    self.entry.tap(),
+    "--json",
+    "status,conclusion",
+  ])
+  match @json.parse(text) {
+    { "status": String("completed"), "conclusion": String(result), .. } if result !=
+      "" => Finished(result)
+    { "status": String(status), .. } if status
+      is ("queued" | "in_progress" | "waiting" | "pending" | "requested") =>
+      Active(status)
+    _ => raise Problem("cannot read workflow status, keeping tag")
+  }
+}
+
+///|
+/// A missing runner has no log. Report where to find the annotation and
+/// its level without copying arbitrary build output to the store.
+async fn Job::annotations(
+  self : Job,
+  slug : String,
+  ids : Array[String],
+) -> Unit {
+  for id in ids {
+    let url = "repos/\{slug}/check-runs/\{id}/annotations"
+    let ran = invoke(self.dir, "gh", [
+      "api", url, "--jq", "[.[] | {annotation_level}]",
+    ])
+    if ran.exit_code != 0 {
+      continue
+    }
+    guard (@json.parse(ran.stdout_text()) catch { _ => continue })
+      is Array(items) else {
+      continue
+    }
+    for item in items {
+      if item is { "annotation_level": String(level), .. } &&
+        level is ("failure" | "warning" | "notice") {
+        self.say("job \{id}: \{level} annotation, see gh api \{url}")
+        break
+      }
+    }
+  }
+}
+
+///|
+async fn Job::jobs(self : Job, slug : String, id : String) -> @policy.Jobs? {
+  let text = self.read_gh([
+    "api",
+    "repos/\{slug}/actions/runs/\{id}/jobs?per_page=100",
+    "--jq",
+    "{total_count,jobs:[.jobs[]|{id,runner_id,conclusion,steps:[.steps[]? | {}]}]}",
+  ]) catch {
+    _ => return None
+  }
+  guard @release.jobs(text) is Some((jobs, ids)) else { return None }
+  self.annotations(slug, ids)
+  Some(jobs)
+}
+
+///|
+async fn Job::cancel(
+  self : Job,
+  id : String,
+  reason : String,
+  shortage~ : Bool,
+) -> Workflow {
+  let p = self.progress()
+  let e = self.entry
+  guard p.attempts > 0 && p.run == id && @release.after(id, p.before) else {
+    raise Problem("cannot cancel a run we did not dispatch")
+  }
+  self.validate() |> ignore
+  let runs = self.runs(source=false)
+  guard runs.newest == id && !runs.success else {
+    raise Problem("workflow changed, keeping the tag")
+  }
+  self.record({ ..p, step: "cancelling", runner: shortage, reason, })
+  self.say("\{reason}, cancelling run \{id}")
+  invoke(self.dir, "gh", ["run", "cancel", id, "-R", e.tap()]) |> ignore
+  let start = seconds()
+  // Acknowledging a cancellation is not evidence that the run stopped.
+  for i in 0..<6 {
+    let result = self.view_run(id)
+    if result is Finished(_) {
+      return result
+    }
+    let left = remaining(start)
+    if left == 0 || i == 5 {
+      break
+    }
+    self.pause("waiting for run \{id} to stop", left, 5)
+  }
+  raise Problem("run \{id} may still publish, keeping tag")
+}
+
+///|
+async fn Job::source_failure(self : Job) -> String? {
+  let source = self.runs(source=true)
+  let e = self.entry
+  if source.failed &&
+    @release.after(source.newest, self.progress().source_before) {
+    let id = source.newest
+    self.jobs(e.slug(), id) |> ignore
+    return Some(
+      "source build failed at https://github.com/\{e.slug()}/actions/runs/\{id}, inspect gh run view \{id} -R \{e.slug()} --log-failed",
+    )
+  }
+  None
+}
+
+///|
+async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
+  let tap = self.entry.tap()
+  let url = "https://github.com/\{tap}/actions/runs/\{id}"
+  let inspect = "gh run view \{id} -R \{tap} --log-failed"
+  self.say("waiting for \{url}")
+  while true {
+    let p = self.progress()
+    let mut state = self.view_run(id)
+    if state is Finished("success") {
+      return None
+    }
+    let source = self.source_failure()
+    if state is Active(status) {
+      let left = remaining(p.since)
+      if p.step != "cancelling" && source is None && left > 0 {
+        self.pause("run \{id} \{status}, waiting for \{url}", left, 15)
+        continue
+      }
+      let shortage = if p.step == "cancelling" {
+        p.runner
+      } else if source is None && self.jobs(tap, id) is Some(jobs) {
+        jobs.timeout(
+          second=p.attempts == 2,
+          waiting=status is ("queued" | "in_progress"),
+        )
+      } else {
+        false
+      }
+      let why = if p.step == "cancelling" {
+        p.reason
+      } else if shortage {
+        "no GitHub runner for run \{id} before timeout"
+      } else {
+        source.unwrap_or(
+          "run \{id} still \{status} at timeout, inspect \{inspect}",
+        )
+      }
+      state = self.cancel(id, why, shortage~)
+    }
+    match state {
+      Finished("success") => return None
+      Finished("cancelled") if self.progress().step == "cancelling" =>
+        return Some((self.progress().reason, self.progress().runner))
+      Finished(conclusion) => {
+        let jobs = self.jobs(tap, id)
+        if source is Some(why) {
+          return Some((why, false))
+        }
+        if jobs is Some(jobs) &&
+          jobs.shortage(
+            failure=conclusion == "failure",
+            waiting=false,
+            expired=false,
+          ) {
+          return Some(("GitHub gave run \{id} no runner", true))
+        }
+        return Some(("workflow did not succeed, inspect \{inspect}", false))
+      }
+      Active(_) => raise Problem("run \{id} may still publish, keeping tag")
+    }
+  } nobreak {
+    raise Problem("cannot read \{url}")
+  }
+}
