@@ -245,13 +245,13 @@ check = ["test two machines reach the push together and only the owner of the an
 [[promise]]
 name = "failure-isolation"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:5"
-says = "A failure stops the repositories that depend on it. The others go on, and the answer reports all of them."
+says = "If a repository fails before its installed version is confirmed, its dependents stop. The others go on, and the answer reports all of them."
 check = ["test a release failure blocks only its dependents until the new local command answers with its version"]
 
 [[promise]]
 name = "publisher-contract"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:6"
-says = "A repository keeps only its `build`. One that signs and publishes by itself keeps `publish` too, and gets its own credentials: `sendoff` handles no signing key."
+says = "A repository keeps its `build`. One that signs and publishes by itself keeps `publish` too and gets its own credentials. `sendoff` handles no signing key."
 check = ["test one tool with only build goes first while unmigrated tools stay untouched","test a private publisher gets its build and version only, both signed Mac archives are checked","test a failed publisher only loses a tag when neither source nor tap became public","test unknown, duplicate and unsafe release settings are refused"]
 
 [[promise]]
@@ -358,3 +358,27 @@ name = "build-diagnostic"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:10"
 says = "They keep up to ten lines from the last 2 KiB of stderr on failure. The fix in `check` gives the command for full output."
 check = ["test check and run keep the end of a failing build's stderr and check gives the replay command"]
+
+[[promise]]
+name = "after-contract"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:11"
+says = "The plan names its optional `after` step. Offline, `check` validates one lowercase word other than `build` or `publish` without running it."
+check = ["test the gate checks the actual offline build and refuses a broken formula","test a saved plan lists numeric ranges and gates in dependency order"]
+
+[[promise]]
+name = "after-checkout"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:12"
+says = "For a new release, `run` calls that step with the tag after verifying the public version and its installation. Like a self-publisher it requires a clean checkout at the released commit."
+check = ["test a dirty or later checkout leaves the after step owed on a finished release","test a failed or timed out after step leaves dependents free and resumes alone","test a private publisher gets its build and version only, both signed Mac archives are checked","test replanning a partial batch verifies an unchanged published prerequisite without releasing it twice"]
+
+[[promise]]
+name = "after-failure"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:13"
+says = "On failure or timeout the release stays public and `done` for dependents, but `ok` is false and the result gives the step and reason."
+check = ["test a failed or timed out after step leaves dependents free and resumes alone","test a dirty or later checkout leaves the after step owed on a finished release"]
+
+[[promise]]
+name = "after-resume"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:13"
+says = "Resuming the same id repeats only that step for this repository."
+check = ["test a failed or timed out after step leaves dependents free and resumes alone"]

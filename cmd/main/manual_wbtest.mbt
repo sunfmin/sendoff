@@ -10,7 +10,8 @@ test "help reserves confirmation for the owner and gives the release contract" {
       "packaging/release.sh publish", "private", "next patch", "greenlight", "fix",
       "no daemon", "RELEASE_EXECUTION_LIMIT", "gh workflow run", "brew update", "unpublished tag",
       "unchanged prerequisite", "warning", "unpushed tip", "SOURCE.txt", "every public version",
-      "tap tag", "uncertain push",
+      "tap tag", "uncertain push", "after = \"scoop\"", "packaging/release.sh scoop vX.Y.Z",
+      "RELEASE_AFTER_LIMIT", "after scoop", "full output",
     ] {
     assert_true(all.contains(word), msg=word)
   }

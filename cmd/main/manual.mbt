@@ -46,9 +46,9 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|An unchanged prerequisite with a public release and matching formula can satisfy a new plan. It shows the same `from` and `to` and stays out of the release order. `run` verifies it and installs it locally if needed before starting dependents.
           #|
-          #|The answer gives the id, whether the store changed, the order and every repository. `from` is empty before the first release. Commit titles are the notes in oldest-first order. For a private repository only ids are read and the notes contain the version alone. Repeating an unchanged plan returns the same id. Saved plans are an audit record and have no undo.
+          #|The answer gives the id, whether the store changed, the order and every repository. Review any `after` step before confirming. `from` is empty before the first release. Commit titles are the notes in oldest-first order. For a private repository only ids are read and the notes contain the version alone. Repeating an unchanged plan returns the same id. Saved plans are an audit record and have no undo.
           #|
-          #|`{"id":"…","changed":true,"undo":null,"irreversible":"…","order":["parser"],"repositories":[{"repo":"parser","from":"1.9.9","to":"2.0.0","head":"…","commits":[{"id":"…","title":"Read tabs"}],"notes":"Read tabs","needs":[],"reason":""}]}`
+          #|`{"id":"…","changed":true,"undo":null,"irreversible":"…","order":["parser"],"repositories":[{"repo":"parser","from":"1.9.9","to":"2.0.0","head":"…","commits":[{"id":"…","title":"Read tabs"}],"notes":"Read tabs","needs":[],"reason":"","after":"scoop"}]}`
         ),
         args=[
           @help.Arg::positional(
@@ -81,7 +81,7 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Confirm an id to release the planned versions, or continue that run after an interruption.
           #|
-          #|Run only when the owner asks. Completed repositories are skipped. A changed checkout or origin before tagging voids the plan. Plan again. `run` rechecks public versions before the version commit, build, tag push and publication.
+          #|Run only when the owner asks. Completed releases are skipped except for an owed `after` step. A changed checkout or origin before tagging voids the plan. Plan again. `run` rechecks public versions before the version commit, build, tag push and publication.
           #|
           #|`sendoff` runs `greenlight run ./gate.sh` on the version commit unless the plan records a pass on it. If the run fails before the push, it undoes the version commit only at a clean, unpushed tip. After an uncertain push or a checkout change, inspect the reported commit and preserve local changes before planning again.
           #|
@@ -95,7 +95,9 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install through Homebrew. For an existing installation, run `brew update` before `brew upgrade`. Check `--version` on this machine before releasing dependents. A failure blocks those dependents. The rest continue. Progress goes to stderr.
           #|
-          #|The result lists each repository's version, state, step, reason and workflow run id when known. A failed mirror after publication adds a `warning` once the release and matching formula are visible. Verification and installation must still pass. `ok` is false if any failed, was refused or was blocked. A release is irreversible.
+          #|The optional `after` step needs a clean checkout at the released commit. It has a separate limit of {const:after} seconds per attempt. `RELEASE_AFTER_LIMIT` can shorten it. If the checkout has moved or the step fails, the release stays `done` and dependents continue. The result names the step and reason. Resume the same id with the released commit checked out to repeat just that step for this repository.
+          #|
+          #|The result lists each repository's version, state, step, reason and workflow run id when known. A failed mirror after publication adds a `warning` once the release and matching formula are visible. Verification and installation must still pass. `ok` is false if any repository failed, was refused, was blocked or still owes a step. A release is irreversible.
           #|
           #|`{"id":"…","changed":true,"ok":true,"undo":null,"irreversible":"…","repositories":[{"repo":"parser","version":"2.0.0","state":"done","step":"installed","reason":"","run":"42"}]}`
         ),
@@ -116,6 +118,8 @@ impl @help.Command for Command with fn help(self) {
           #|Read one plan's saved progress, by default the most recent plan.
           #|
           #|No network or release. Each repository has its version, state (`planned`, `running`, `done`, `failed`, `blocked`, `void` or `refused`), last step, reason, run id and any `warning` after publication. `cursor` follows the change log. An unknown id is refused. Only `run` refreshes remote facts.
+          #|
+          #|A `done` repository with a step such as `after scoop` has been installed and still owes that step. Once it succeeds, the step reads `installed`.
           #|
           #|`{"id":"…","cursor":"2","repositories":[{"repo":"parser","version":"2.0.0","state":"running","step":"gate","reason":"","run":""}]}`
         ),
@@ -238,6 +242,7 @@ fn manual() -> @help.Help[Command] {
   .table("release", @release.Fault::all())
   .constant("wait", @policy.RUNNER_SECONDS)
   .constant("execution", @policy.EXECUTION_SECONDS)
+  .constant("after", @policy.AFTER_SECONDS)
   .constant("failed", @release.FAILED)
   .constant("runner", @release.NO_RUNNER)
   .constant("universal", @release.defaults.archs)
@@ -255,6 +260,7 @@ let repository =
   #|archs = "{const:universal}"      # or "arm64"
   #|version_file = ""            # or "VERSION", "moon.mod", "Cargo.toml"
   #|publish = "{const:publisher}"              # or "self"
+  #|# after = "scoop"            # optional, omitted by default
   #|```
   #|
   #|Use the repository name for the directory, command and formula. The tap is `OWNER/homebrew-tap` under the same GitHub owner as origin. The gate is executable `./gate.sh`. By default the build stamps the tag. A plain `VERSION` contains X.Y.Z alone. A manifest has one quoted `version` assignment at top level or under Cargo's package or workspace.package. A tracked Cargo.lock is updated offline.
@@ -262,5 +268,7 @@ let repository =
   #|Provide executable `packaging/release.sh build vX.Y.Z OUT`. This is also the offline check. It must need no network, credentials or tag on the host. Leave an executable `OUT/NAME` reporting `NAME X.Y.Z` on `--version` and a formula `OUT/NAME.rb` with a literal version, `url "@URL@"` and `sha256 "@SHA256@"`. Only an arm64-only formula declares `depends_on arch: :arm64`. The default publisher is the tap's `release.yml`. It takes names matching `[a-z0-9][a-z0-9-]*`.
   #|
   #|With `publish = "self"` also provide `packaging/release.sh publish vX.Y.Z OUT NOTES`. Use the build output and the notes file, get credentials in the publisher itself, and publish the signed archive and formula. Return success once the formula is visible. The Mac archive is `NAME-X.Y.Z-macos-universal.tar.gz` or `NAME-X.Y.Z-macos-arm64.tar.gz` according to `archs`. A self-publisher can also supply separate `arm64` then `x86_64` archives in place of `universal`. Serve them from the tap release `NAME-vX.Y.Z` or the source release `vX.Y.Z`. Never overwrite an existing public artifact. Keep all other release logic in sendoff. A private repository needs this mode because the tap cannot check out its source.
+  #|
+  #|With either publisher, `after = "scoop"` tells `run` to call `packaging/release.sh scoop vX.Y.Z` in the checkout once the new public version is verified, installed and answers `--version`. Make it safe to repeat after an interruption. Use one word of lowercase letters (`[a-z]+`). The script reserves `build` and `publish`. The offline check validates the word without running the step.
   #|
   #|For example, `needs = ["parser"]` on its own makes the gate wait for the new parser when both appear in the batch. Run `sendoff check` in the gate.
