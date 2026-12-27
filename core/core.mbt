@@ -1,4 +1,4 @@
-// tide-cli skeleton 59, 19dc616b8d5afa3f: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 60, 19dc616b8d5afa3f: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The binary's name, as its messages write it.

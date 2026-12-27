@@ -1,4 +1,4 @@
-// tide-cli skeleton 59, 81c2a0a40695516d: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 60, 81c2a0a40695516d: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// `value` written as JSON, then read back.
