@@ -1,4 +1,5 @@
 import {
+  "sendoff/core",
   "sendoff/help",
   "sendoff/policy",
   "moonbitlang/core/json",

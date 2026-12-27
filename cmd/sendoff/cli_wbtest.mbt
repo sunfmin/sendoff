@@ -201,3 +201,8 @@ async test "missing verification tools and a name the tap refuses stop before an
 async test "a rejected tag push cannot partly publish the version commit or dispatch anything" {
   scenario("reject_push")
 }
+
+///|
+async test "store errors and malformed cursors keep the database runtime's exit codes" {
+  scenario("store_faults")
+}

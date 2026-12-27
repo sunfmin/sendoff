@@ -948,5 +948,25 @@ case "$1" in refs/tags/*) test -e "$TEST_WORLD/allow" ;; esac
     assert (HOME / "steps").read_text().count("gate tool") == 1
 
 
+def store_faults():
+    import sqlite3
+    bad = HOME / "bad.db"
+    bad.write_text("not a database")
+    error = cli("--db", str(bad), "status", code=3)
+    assert error["faults"][0]["code"] == "bad_store"
+    assert cli("changes", "--since", "xyz", code=2)["faults"][0]["code"] == "usage"
+    fresh = HOME / "newer.db"
+    cli("--db", str(fresh), "db", "export")
+    store = sqlite3.connect(fresh)
+    store.execute("PRAGMA user_version=9999")
+    store.close()
+    error = cli("--db", str(fresh), "run", "old-plan", code=4)
+    assert error["faults"][0]["code"] == "store_newer"
+    store = sqlite3.connect(fresh)
+    assert store.execute("PRAGMA user_version").fetchone() == (9999,)
+    store.close()
+    assert not (HOME / "steps").exists()
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

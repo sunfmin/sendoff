@@ -71,12 +71,12 @@ fn classify(
 pub fn answer(json : Json) -> Answer {
   let code = match json {
     { "faults": [{ "code": String(code), .. }, ..], .. } =>
-      match code {
-        "usage" => 2
-        "bad_store" => 3
-        "store_newer" => 4
-        "cursor_expired" => 5
-        _ => FAILED
+      match
+        @core.Refusal::all()
+        .iter()
+        .find_first(fault => @help.Table::code(fault) == code) {
+        Some(fault) => fault.exit_code().get()
+        None => FAILED
       }
     { "ok": False, "runner": True, .. } => classify(false, true)
     { "ok": False, .. } => classify(false, false)
