@@ -154,9 +154,15 @@ async fn inspect_entry(
     raise Problem("a private source needs its own publisher")
   }
   let latest = tree.origin.latest()
-  let target = match tree.origin.target(requested) {
-    Ok(version) => version
-    Err(why) => raise Problem(why)
+  let current = tree.head == latest.commit &&
+    (requested is None || requested == Some(latest.version))
+  let target = if current {
+    latest.version
+  } else {
+    match tree.origin.target(requested) {
+      Ok(version) => version
+      Err(why) => raise Problem(why)
+    }
   }
   if config.version_file != "" {
     let file = config.version_file
@@ -200,7 +206,7 @@ async fn inspect_entry(
     }
     commits.push({ id: id.to_owned(), title: title.to_owned(), })
   }
-  {
+  let entry : @release.Entry = {
     repo,
     owner: tree.owner,
     private_repo: tree.private_repo,
@@ -217,6 +223,25 @@ async fn inspect_entry(
       ""
     },
   }
+  if latest.version == "" {
+    return entry
+  }
+  let base = { ..entry, target: latest.version, }
+  let tap = release_body(tree.dir, base, source=false) is Some(_)
+  let source = !tap && release_body(tree.dir, base, source=true) is Some(_)
+  guard tap || source else {
+    raise Problem(
+      "origin's \{base.tag()} has no public release, resume its plan before using it as a base",
+    )
+  }
+  if current {
+    if (tap || config.publish == "self") &&
+      @release.formula_matches(tap_formula(tree.dir, base), latest.version) {
+      return { ..entry, reason: "\{entry.reason}, already published", }
+    }
+    return { ..entry, target: "", }
+  }
+  entry
 }
 
 ///|
@@ -246,6 +271,14 @@ async fn plan(root : String?, names : Array[String]) -> @release.Plan {
         )
     }
     entries.push(entry)
+  }
+  for i, entry in entries {
+    if entry.current() &&
+      !entries.any(other => {
+        other.repo != entry.repo && other.config.needs.contains(entry.repo)
+      }) {
+      entries[i] = { ..entry, target: "", }
+    }
   }
   @release.order(root, entries)
 }

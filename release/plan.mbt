@@ -40,6 +40,13 @@ pub fn refused(repo : String, reason : String) -> Entry {
 }
 
 ///|
+/// A named prerequisite already published at its current commit only
+/// needs a verified local installation. It never acquires a new tag.
+pub fn Entry::current(self : Entry) -> Bool {
+  self.previous != "" && self.previous == self.target && self.head == self.base
+}
+
+///|
 pub fn Entry::notes(self : Entry) -> String {
   if self.private_repo {
     self.target
@@ -57,7 +64,7 @@ pub(all) struct Plan {
 
 ///|
 fn Entry::row(self : Entry, entries : FixedArray[Entry]) -> FixedArray[Bool] {
-  entries.map(entry => self.config.needs.contains(entry.repo))
+  entries.map(entry => !self.current() && self.config.needs.contains(entry.repo))
 }
 
 ///|
@@ -85,7 +92,11 @@ pub fn order(root : String, input : Array[Entry]) -> Plan {
           })
         }
         Ready | Blocked(_) => {
-          positions[i] = if entry.reason == "" { next } else { @policy.REFUSED }
+          positions[i] = if entry.reason == "" || entry.current() {
+            next
+          } else {
+            @policy.REFUSED
+          }
           result.push(entry)
         }
       }

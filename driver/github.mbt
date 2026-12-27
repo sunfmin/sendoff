@@ -37,22 +37,27 @@ async fn Job::pause(
 ///|
 /// A failed gh call sometimes has a JSON response body on stdout. Only
 /// a definite HTTP 404 is absence. No other failure authorises a write.
-async fn Job::read_gh(
-  self : Job,
+async fn read_gh(
+  dir : String,
   args : Array[String],
+  job? : Job,
   missing~ : Bool = false,
 ) -> String {
-  let p = self.progress()
-  let executing = p.step == "executing"
-  let watching = executing || p.step is ("dispatch" | "workflow")
-  let start = if p.since > 0 && watching { p.since } else { seconds() }
+  let p = job.map(j => j.progress())
+  let executing = p is Some({ step: "executing", .. })
+  let watching = executing || p is Some({ step: "dispatch" | "workflow", .. })
+  let start = if p is Some(progress) && progress.since > 0 && watching {
+    progress.since
+  } else {
+    seconds()
+  }
   let polling = args[0] == "run" && watching
   let mut attempt = 0
   while true {
     let left = remaining(start, executing~)
     let timeout = if left == 0 || left > 30 { 30 } else { left }
     let answer = @async.with_timeout_opt(timeout * 1000, async fn() {
-      invoke(self.dir, "gh", args, stderr=Collect)
+      invoke(dir, "gh", args, stderr=Collect)
     })
     if answer is Some(ran) {
       if ran.exit_code == 0 {
@@ -67,11 +72,20 @@ async fn Job::read_gh(
     if left == 0 || (!polling && attempt == 5) {
       break
     }
-    self.pause("retrying gh \{args[0]} \{args[1]}", left, 5)
+    if job is Some(j) {
+      j.pause("retrying gh \{args[0]} \{args[1]}", left, 5)
+    } else {
+      @async.sleep(interval("RELEASE_POLL", 5) * 1000)
+    }
   }
   raise Problem(
     "gh \{args[0]} \{args[1]} did not answer, publication is unknown",
   )
+}
+
+///|
+async fn Job::read_gh(self : Job, args : Array[String]) -> String {
+  read_gh(self.dir, args, job=self)
 }
 
 ///|
@@ -95,9 +109,9 @@ async fn Job::runs(self : Job, source~ : Bool) -> @release.Runs {
 }
 
 ///|
-async fn Job::formula(self : Job) -> String {
-  let e = self.entry
-  self.read_gh(
+async fn tap_formula(dir : String, e : @release.Entry) -> String {
+  read_gh(
+    dir,
     [
       "api",
       "repos/\{e.tap()}/contents/Formula/\{e.repo}.rb",
@@ -109,11 +123,15 @@ async fn Job::formula(self : Job) -> String {
 }
 
 ///|
-async fn Job::release_body(self : Job, source~ : Bool) -> String? {
-  let e = self.entry
+async fn release_body(
+  dir : String,
+  e : @release.Entry,
+  source~ : Bool,
+) -> String? {
   let slug = if source { e.slug() } else { e.tap() }
   let tag = if source { e.tag() } else { e.release() }
-  let text = self.read_gh(
+  let text = read_gh(
+    dir,
     [
       "api",
       "repos/\{slug}/releases/tags/\{tag}",
@@ -146,9 +164,10 @@ priv struct Publication {
 async fn Job::publication(self : Job) -> Publication {
   let tap = self.runs(source=false)
   let source = self.runs(source=true)
-  let formula = self.formula()
-  let body = self.release_body(source=false)
-  let source_release = self.release_body(source=true) is Some(_)
+  let formula = tap_formula(self.dir, self.entry)
+  let body = release_body(self.dir, self.entry, source=false)
+  let source_release = release_body(self.dir, self.entry, source=true)
+    is Some(_)
   { tap, source, formula, body, source_release, }
 }
 

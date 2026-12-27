@@ -261,3 +261,13 @@ async test "a kill after staging the previous version can finish rollback and ga
 async test "refresh a stale local tap before upgrading and leave a failed update resumable" {
   scenario("tap_update")
 }
+
+///|
+async test "replanning a partial batch verifies an unchanged published prerequisite without releasing it twice" {
+  scenario("replan")
+}
+
+///|
+async test "an unpublished tag is neither a release base nor a satisfied prerequisite" {
+  scenario("dead_base")
+}

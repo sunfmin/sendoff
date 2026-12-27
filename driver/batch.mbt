@@ -124,6 +124,9 @@ async fn Job::validate(self : Job) -> Checkout {
   // Once the lock exists it fixes the release commit. Later work on
   // the default branch cannot invalidate publication or prevent cleanup.
   if remote.tag(e.target) is Some(tag) {
+    if e.current() && tag.commit == e.base {
+      return tree
+    }
     guard tag.object == p.tag_object && tag.commit == p.commit else {
       raise Moved(
         "\{e.repo}: origin's \{e.tag()} is held at \{tag.commit} by another release",
@@ -134,7 +137,7 @@ async fn Job::validate(self : Job) -> Checkout {
   if p.step == "retiring" {
     return tree
   }
-  guard p.attempts == 0 else {
+  guard !e.current() && p.attempts == 0 else {
     raise Moved("\{e.repo}: origin lost \{e.tag()}")
   }
   let config = tracked_contract(tree.dir) catch {
@@ -225,7 +228,8 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     if p.state is ("refused" | "done") || p.step == "retired" || unavailable[i] {
       continue
     }
-    if jobs
+    if !job.entry.current() &&
+      jobs
       .iter()
       .find_first(other => {
         job.entry.config.needs.contains(other.entry.repo) &&

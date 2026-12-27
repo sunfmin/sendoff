@@ -271,7 +271,9 @@ kept_forever = true
 name = "source-and-tap"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:9"
 says = "An active, successful or published source build protects its tag. The tap can still retry once for a missing runner if its own run ended without publication and no other tap run is active."
-check = ["test a source run or archive protects its tag without spending the tap runner retry","test even a red run preserves a public version, an active source run and uncertain visibility"]
+check = ["test a source run or archive protects its tag without spending the tap runner retry","test even a red run preserves a public version, an active source run and uncertain visibility","test neither an existing tag nor a possible publication can be undone"]
+why = "The store lock serializes attempts by the tag owner. The retry decision is a pure function of the tap result, tag owner and attempt number. No order of source changes can affect it. The policy proof and exhaustive test cover both values of the source flag for every combination of tap facts. The real CLI also runs with active, finished and published source builds."
+why_forever = true
 
 [[promise]]
 name = "post-publication-warning"
@@ -300,11 +302,29 @@ check = ["test an unknown dispatch gives its exact recovery command and adopts t
 [[promise]]
 name = "undo-unpushed-stamp"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:13"
-says = "A red gate takes back its version commit only at a clean, unpushed branch tip. Otherwise it leaves the checkout alone and explains how to recover."
+says = "A red gate takes back its version commit only at a clean, unpushed branch tip."
 check = ["test a failing gate is on the exact version commit and prevents every push","test a red gate leaves a dirty tree, a later commit or a published stamp alone with recovery advice","test a kill after staging the previous version can finish rollback and gate the same commit again"]
+
+[[promise]]
+name = "preserve-changed-stamp"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:13"
+says = "Otherwise it leaves the checkout alone and explains how to recover."
+check = ["test a red gate leaves a dirty tree, a later commit or a published stamp alone with recovery advice"]
 
 [[promise]]
 name = "refresh-before-upgrade"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:8"
 says = "Refresh the local tap with `brew update` before `brew upgrade`. A failed update stops the upgrade."
 check = ["test refresh a stale local tap before upgrading and leave a failed update resumable","test a release failure blocks only its dependents until the new local command answers with its version"]
+
+[[promise]]
+name = "published-base"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:11"
+says = "An origin tag with no public release cannot serve as the next release base."
+check = ["test an unpublished tag is neither a release base nor a satisfied prerequisite","test later pushes leave the locked release intact and cannot strand a failed tag"]
+
+[[promise]]
+name = "unchanged-prerequisite"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:9"
+says = "An unchanged prerequisite with a published version and matching tap formula satisfies the plan. Verify its installation before the dependent runs."
+check = ["test replanning a partial batch verifies an unchanged published prerequisite without releasing it twice","test an unpublished tag is neither a release base nor a satisfied prerequisite"]

@@ -111,7 +111,7 @@ async fn Job::await_formula(self : Job) -> Unit {
   let e = self.entry
   let start = self.progress().since
   while true {
-    let formula = self.formula()
+    let formula = tap_formula(self.dir, e)
     if @release.formula_matches(formula, e.target) {
       return
     }
@@ -166,7 +166,7 @@ async fn Job::publish(self : Job, work : String) -> Unit {
   if self.progress().attempts > 0 &&
     self.progress().step is ("workflow" | "executing" | "notes" | "cancelling") &&
     self.progress().run != "" {
-    let body = self.release_body(source=false)
+    let body = release_body(self.dir, e, source=false)
     guard body is Some(body) else {
       raise Problem("workflow ended without a public release")
     }

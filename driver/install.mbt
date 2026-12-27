@@ -2,7 +2,7 @@
 async fn Job::verify(self : Job, work : String) -> Unit {
   self.step("verify")
   let e = self.entry
-  let archives = match @release.archives(self.formula(), e) {
+  let archives = match @release.archives(tap_formula(self.dir, e), e) {
     Ok(archives) => archives
     Err(why) => raise Problem(why)
   }

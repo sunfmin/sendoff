@@ -34,11 +34,13 @@ impl @help.Command for Command with fn help(self) {
         "plan",
         group=agent,
         text=(
-          #|Read checkouts and their origins, then save exactly what the owner will confirm.
+          #|Read checkouts, origins and published releases, then save exactly what the owner will confirm.
           #|
-          #|Give names in one directory, for example `sendoff plan editor parser@2.0.0`. An extra name is shorthand for `--also NAME`. The highest numeric `vX.Y.Z` tag on origin is the base. Choose the next patch by default, starting at `0.0.1`. A supplied version must be newer. Fetch missing history yourself. No checkout, tag, workflow or installation changes here.
+          #|Give names in one directory, for example `sendoff plan editor parser@2.0.0`. An extra name is shorthand for `--also NAME`. The highest numeric `vX.Y.Z` tag on origin must have a public release before it can serve as a base. Resume an unfinished release first. Choose the next patch by default, starting at `0.0.1`. A new release must have a newer version. Fetch missing history yourself. No checkout, tag, workflow or installation changes here.
           #|
           #|Read [the repository contract](help:repository) first. Order follows `needs` among the requested tools. Other prerequisites must already be available to their gates. A cycle, a missing file, changes in the checkout, a conflicting tag, an unexpected branch, a different origin tip or no new commits leave a reason beside the repository. Inspect every refusal before confirming. Independent entries can still run.
+          #|
+          #|An unchanged prerequisite with a public release and matching formula can satisfy a new plan. It shows the same `from` and `to` and stays out of the release order. `run` verifies it and installs it locally if needed before starting dependents.
           #|
           #|The answer gives the id, whether the store changed, the order and every repository. `from` is empty before the first release. Commit titles are the notes in oldest-first order. For a private repository only ids are read and the notes contain the version alone. Repeating an unchanged plan returns the same id. Saved plans are an audit record and have no undo.
           #|

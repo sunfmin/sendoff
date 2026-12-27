@@ -6,3 +6,4 @@
 - A repository keeps only its `build`. One that signs and publishes by itself keeps `publish` too, and gets its own credentials: `sendoff` handles no signing key.
 - The rest of an old release script is deleted as its repository moves over, so the sequence never has two homes. One repository moves first and is released once for real. The others follow in batches, and `tide-cli`'s template last.
 - Refresh the local tap with `brew update` before `brew upgrade`. A failed update stops the upgrade.
+- An unchanged prerequisite with a published version and matching tap formula satisfies the plan. Verify its installation before the dependent runs.

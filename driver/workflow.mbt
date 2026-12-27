@@ -169,8 +169,11 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
     match state {
       Finished("success") => return None
       Finished(conclusion) => {
-        if @release.formula_matches(self.formula(), self.entry.target) &&
-          self.release_body(source=false) is Some(_) {
+        if @release.formula_matches(
+            tap_formula(self.dir, self.entry),
+            self.entry.target,
+          ) &&
+          release_body(self.dir, self.entry, source=false) is Some(_) {
           let warning = "tap run \{id} ended with \{conclusion} after publication, check the atomgit mirror with \{inspect}"
           self.record({ ..self.progress(), warning: Some(warning), })
           self.say("warning: \{warning}")

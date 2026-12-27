@@ -8,3 +8,4 @@ Each tool repository carried its own release script, hundreds of lines that push
 - There is no daemon and nothing starts by itself. `sendoff` cannot tell a person from an agent, so releasing only when the owner asks stays the agent's rule, and the help says so.
 - Release notes are the commit titles between the two tags. A private repository's notes hold the version alone, since the tap is public.
 - Completed repositories are skipped. After a tag push, the repository identity and tag object lock the release. Later commits cannot prevent cleanup of a failed version.
+- An origin tag with no public release cannot serve as the next release base.

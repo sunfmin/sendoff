@@ -111,6 +111,19 @@ async fn Job::perform(self : Job) -> Unit {
     raise Problem("\{first.finding}, \{first.fix}")
   }
   let tree = self.validate()
+  if e.current() {
+    guard release_body(self.dir, e, source=false) is Some(_) ||
+      (
+        e.config.publish == "self" &&
+        release_body(self.dir, e, source=true) is Some(_)
+      ) else {
+      raise Problem("the prerequisite release is no longer public")
+    }
+    @scratch.with_dir("verify", async fn(work) { self.verify(work) })
+    self.install()
+    self.complete()
+    return
+  }
   if self.progress().commit == "" {
     self.step("version")
     let commit = @scratch.with_dir("version", async fn(dir) {

@@ -248,6 +248,7 @@ def checkout(name, config="", titles=("Improve help",), tag="v1.9.9", branch="ma
     commit(path, "Initial build")
     if tag:
         git(path, "tag", "-a", tag, "-m", "Earlier release")
+        (HOME / (name + ".prior")).write_text(tag)
     for title in titles:
         commit(path, title)
     sync(path)
@@ -259,6 +260,7 @@ def plan():
     editor = checkout("editor", 'needs = ["parser"]\n', titles=["Read tabs", "Fix quotes"])
     parser = checkout("parser", tag="v0.9.99")
     git(parser, "tag", "v0.10.0", "HEAD~1")
+    (HOME / "parser.prior").write_text("v0.10.0")
     sync(parser)
     before = git(editor, "show-ref")
     draft = cli("plan", "editor", "parser@2.0.0", "--root", str(ROOT), "--dry-run")
@@ -1173,6 +1175,55 @@ def tap_update():
     assert "brew update\nbrew upgrade tool\n" in steps and steps.count("brew upgrade") == 1
     assert len(calls(["gh", "workflow", "run"])) == 1
     assert (HOME / "installed/tool").read_text() == "1.9.10"
+
+
+def replan():
+    programs()
+    checkout("editor", 'needs = ["parser"]')
+    parser = checkout("parser")
+    ENV["RED"] = "editor"
+    original = cli("plan", "editor", "parser")
+    first = cli("run", original["id"], code=1)
+    assert [r["state"] for r in first["repositories"]] == ["done", "failed"]
+    old = git(remote(parser), "rev-parse", "v1.9.10")
+    del ENV["RED"]
+    next_plan = cli("plan", "editor", "parser")
+    assert next_plan["order"] == ["editor"], next_plan
+    [prereq, consumer] = next_plan["repositories"]
+    assert prereq["from"] == prereq["to"] == "1.9.10" and "published" in prereq["reason"]
+    assert not consumer["reason"]
+    assert cli("plan", "parser@1.9.10", "editor")["order"] == ["editor"]
+    assert not cli("plan", "editor", "parser@2.0.0")["order"]
+    ENV["MODE"] = "wrongformula"
+    assert not cli("plan", "editor", "parser")["order"]
+    blocked = cli("run", next_plan["id"], code=1)
+    assert [r["state"] for r in blocked["repositories"]] == ["failed", "blocked"]
+    assert len(calls(["gh", "workflow", "run"])) == 1
+    del ENV["MODE"]
+    (HOME / "installed/parser").unlink()
+    (BIN / "parser").unlink()
+    result = cli("run", next_plan["id"])
+    assert all(r["state"] == "done" for r in result["repositories"]), result
+    assert git(remote(parser), "rev-parse", "v1.9.10") == old
+    assert len(calls(["gh", "workflow", "run"])) == 2
+    steps = (HOME / "steps").read_text()
+    assert steps.count("gate parser") == 1 and steps.count("brew install parser") == 2
+    assert steps.rindex("brew --prefix parser") < steps.rindex("gate editor")
+
+
+def dead_base():
+    programs()
+    checkout("editor", 'needs = ["parser"]')
+    path = checkout("parser")
+    git(path, "tag", "v1.9.10")
+    sync(path)
+    result = cli("plan", "editor", "parser")
+    assert not result["order"] and "parser" in result["repositories"][1]["reason"], result
+    commit(path, "Later work")
+    sync(path)
+    plan = cli("plan", "parser")
+    assert not plan["order"] and "public" in plan["repositories"][0]["reason"], plan
+    assert tagged(path) and not calls(["gh", "workflow", "run"])
 
 
 if __name__ == "__main__":

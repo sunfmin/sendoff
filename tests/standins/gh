@@ -221,6 +221,10 @@ elif args[0] == "api":
             formula = re.sub(r'[a-f0-9]{64}', hashlib.sha256(b"no files").hexdigest(), formula)
         print(formula)
     elif "/releases/tags/" in path:
+        prior = home / (name + ".prior")
+        if prior.exists() and path == f"repos/{tap}/releases/tags/{name}-{prior.read_text()}":
+            print(json.dumps({"draft": False, "body": "Previous release", "assets": ["archive"]}))
+            sys.exit(0)
         if mode == "unknown" and data["runs"]:
             print("private output", file=sys.stderr)
             sys.exit(1)

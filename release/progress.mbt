@@ -21,7 +21,7 @@ pub(all) struct Progress {
 ///|
 pub fn Entry::initial(self : Entry) -> Progress {
   {
-    state: if self.reason == "" {
+    state: if self.reason == "" || self.current() {
       "planned"
     } else {
       "refused"
