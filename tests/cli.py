@@ -188,5 +188,58 @@ def plan():
     assert git(editor, "status", "--porcelain") == ""
 
 
+def refusals():
+    programs()
+    checkout("empty", titles=())
+    dirty = checkout("dirty")
+    (dirty / "untracked").write_text("work")
+    ahead = checkout("ahead")
+    commit(ahead, "Unpushed")
+    off = checkout("side", branch="side")
+    git(off, "symbolic-ref", "HEAD", "refs/heads/other")
+    git(off, "update-ref", "HEAD", git(off, "rev-parse", "side"))
+    ENV["DEFAULT"] = "side"
+    wrong = cli("plan", "side")["repositories"][0]
+    assert "default branch" in wrong["reason"], wrong
+    del ENV["DEFAULT"]
+    missing = checkout("missing")
+    (missing / "sendoff.toml").unlink()
+    git(missing, "rm", "--cached", "sendoff.toml")
+    git(missing, "commit", "-qm", "Remove release file")
+    sync(missing)
+    clash = checkout("clash")
+    previous = git(clash, "rev-parse", "HEAD~1")
+    checkout("one", 'needs = ["two"]')
+    checkout("two", 'needs = ["one"]')
+    checkout("three", 'needs = ["one"]')
+    checkout("ok", tag="")
+    result = cli("plan", "empty", "dirty", "ahead", "missing", "clash@1.9.9",
+                 "one", "two", "three", "ok")
+    assert result["order"] == ["ok"], result
+    rows = {e["repo"]: e for e in result["repositories"]}
+    assert rows["ok"]["to"] == "0.0.1"
+    for repo, word in [("empty", "nothing new"), ("dirty", "dirty"),
+                       ("ahead", "not origin"), ("missing", "sendoff.toml"),
+                       ("clash", previous), ("one", "cycle"), ("two", "cycle"),
+                       ("three", "one -> two -> one")]:
+        assert word in rows[repo]["reason"], rows[repo]
+    assert not (HOME / "steps").exists()
+    for bad in ["../outside", "-x"]:
+        got = cli("plan", bad, code=1 if bad.startswith(".") else 2)
+        assert got["faults"][0]["fix"]
+    assert "newer" in cli("plan", "ok@0.0.1", "empty@0.0.1")["repositories"][1]["reason"]
+
+
+def private_plan():
+    programs()
+    ENV["PRIVATE"] = "quiet"
+    checkout("quiet", 'publish = "self"\n', titles=["Internal change"])
+    plan = cli("plan", "quiet")
+    assert plan["order"] == ["quiet"], plan
+    row = plan["repositories"][0]
+    assert row["notes"] == "1.9.10" and row["commits"][0]["title"] == ""
+    assert "Internal change" not in str(plan) + str(cli("db", "export"))
+
+
 if __name__ == "__main__":
     globals()[sys.argv[3]]()

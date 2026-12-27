@@ -46,3 +46,13 @@ async test "the gate checks the actual offline build and refuses a broken formul
 async test "a saved plan lists numeric ranges and gates in dependency order" {
   scenario("plan")
 }
+
+///|
+async test "plan names each refusal, the conflicting commit and the cycle without writing to origin" {
+  scenario("refusals")
+}
+
+///|
+async test "a private plan cannot put commit titles in notes or the store" {
+  scenario("private_plan")
+}
