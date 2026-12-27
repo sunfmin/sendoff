@@ -977,6 +977,7 @@ def preflight():
 
 def reject_push():
     programs()
+    ENV["GIT_TRACE2_EVENT"] = str(HOME / "trace")
     path = checkout("tool", 'version_file = "moon.mod"')
     (path / "moon.mod").write_text('name = "tool"\nversion = "1.9.9"\n')
     git(path, "add", "moon.mod")
@@ -994,6 +995,9 @@ case "$1" in refs/tags/*) test -e "$TEST_WORLD/allow" ;; esac
     assert head != original and git(path, "rev-parse", "HEAD^") == original
     (HOME / "allow").touch()
     assert cli("run", plan_id)["ok"]
+    rejected, retried = traced_pushes()
+    ref = "refs/tags/v1.9.10"
+    assert rejected[-1] == retried[-1] == git(remote(path), "rev-parse", ref) + ":" + ref
     assert git(remote(path), "rev-parse", "HEAD") == head
     assert git(remote(path), "rev-parse", "v1.9.10^{}") == head
     assert (HOME / "steps").read_text().count("gate tool") == 1
@@ -1104,6 +1108,28 @@ def tagged_drift():
         assert nxt["from"] == ("1.9.9" if code else "1.9.10"), nxt
         assert len(nxt["commits"]) == (2 if code else 1), nxt
     assert len(calls(["gh", "workflow", "run"])) == 2
+    ENV["MODE"] = "success"
+    for name, point, step in [("rival", "tagged", "tag"), ("lost", "dispatch", "dispatch")]:
+        path = checkout(name)
+        push_points(path)
+        plan_id = cli("plan", name)["id"]
+        interrupt(plan_id, point, step)
+        origin = remote(path)
+        tag = "v1.9.10"
+        ours = git(origin, "rev-parse", tag)
+        git(origin, "update-ref", "-d", "refs/tags/" + tag, ours)
+        if name == "rival":
+            git(origin, "tag", "-a", tag, "-m", "Another machine", "HEAD")
+            theirs = git(origin, "rev-parse", tag)
+            assert theirs != ours and git(origin, "rev-parse", tag + "^{}") == git(path, "rev-parse", "HEAD")
+        row = cli("run", plan_id, code=1)["repositories"][0]
+        assert row["state"] == "void" and tag in row["reason"], row
+        if name == "rival":
+            assert "another release" in row["reason"] and git(origin, "rev-parse", tag) == theirs
+        else:
+            assert "lost" in row["reason"] and not tagged(path)
+            assert published(name)["runs"][0]["status"] == "queued"
+    assert len(calls(["gh", "workflow", "run"])) == 3
 
 
 def publisher_drift():
@@ -1114,6 +1140,14 @@ def publisher_drift():
     plan_id = cli("plan", "tool")["id"]
     interrupt(plan_id, "tagged", "tag")
     tagged_head = git(path, "rev-parse", "HEAD")
+    ENV["DIRTY_BUILD"] = "tool"
+    row = cli("run", plan_id, code=1)["repositories"][0]
+    assert row["state"] == "failed" and "clean checkout" in row["reason"], row
+    steps = (HOME / "steps").read_text()
+    assert steps.count("build tool") == 2 and "publish tool" not in steps
+    assert (path / "changed").read_text() == "change\n" and tagged(path)
+    del ENV["DIRTY_BUILD"]
+    (path / "changed").unlink()
     executable(path / "packaging/release.sh", 'echo wrong >> "$HOME/steps"')
     commit(path, "Another version")
     sync(path)
@@ -1182,29 +1216,54 @@ def preserve_red():
     assert not calls(["gh", "workflow", "run"])
 
 
-def rollback_restart():
-    programs()
-    pause_points()
-    path = checkout("tool", 'version_file = "VERSION"')
+def staged_rollback(name):
+    path = checkout(name, 'version_file = "VERSION"')
     (path / "VERSION").write_text("1.9.9\n")
     git(path, "add", "VERSION")
     base = commit(path, "Track a version")
     sync(path)
     executable(path / ".git/hooks/post-index-change", r'''
-if [ -f "$HOME/steps" ] && [ "$(cat VERSION)" = "1.9.9" ]; then
+if [ "$(git rev-parse HEAD)" != "$BASE" ] && [ "$(cat VERSION)" = "1.9.9" ]; then
     "$TEST_WORLD/pause" rollback
 fi
 ''')
-    ENV["RED"] = "tool"
-    plan_id = cli("plan", "tool")["id"]
+    ENV.update(RED=name, BASE=base)
+    plan_id = cli("plan", name)["id"]
     interrupt(plan_id, "rollback", "rollback")
     head = git(path, "rev-parse", "HEAD")
     assert git(path, "write-tree") == git(path, "rev-parse", base + "^{tree}")
     assert git(path, "rev-parse", "HEAD^") == base and not tagged(path)
     del ENV["RED"]
+    return path, plan_id, head, base
+
+
+def rollback_restart():
+    programs()
+    pause_points()
+    path, plan_id, head, base = staged_rollback("tool")
+    executable(path / ".git/hooks/reference-transaction", r'''
+if [ "$1" = committed ]; then
+    while read -r old new ref; do
+        if [ "$ref" = refs/heads/main ] && [ "$new" = "$BASE" ]; then
+            "$TEST_WORLD/pause" rolled_back
+        fi
+    done
+fi
+''')
+    interrupt(plan_id, "rolled_back", "rollback")
+    assert git(path, "rev-parse", "HEAD") == base and git(path, "status", "--porcelain") == ""
     assert cli("run", plan_id)["ok"]
     assert git(remote(path), "rev-parse", "HEAD") == head
     assert (HOME / "steps").read_text().count("gate tool " + head) == 2
+
+    path, plan_id, head, base = staged_rollback("edited")
+    (path / "VERSION").write_text("work in progress\n")
+    row = cli("run", plan_id, code=1)["repositories"][0]
+    assert row["state"] == "void" and "dirty" in row["reason"], row
+    assert git(path, "rev-parse", "HEAD") == head and not tagged(path)
+    assert git(path, "write-tree") == git(path, "rev-parse", base + "^{tree}")
+    assert (path / "VERSION").read_text() == "work in progress\n"
+    assert (HOME / "steps").read_text().count("gate edited") == 1
 
 
 def tap_update():
