@@ -1,0 +1,95 @@
+///|
+pub fn Entry::tap(self : Entry) -> String {
+  self.owner + "/homebrew-tap"
+}
+
+///|
+pub fn Entry::slug(self : Entry) -> String {
+  self.owner + "/" + self.repo
+}
+
+///|
+pub fn Entry::tag(self : Entry) -> String {
+  "v" + self.target
+}
+
+///|
+pub fn Entry::title(self : Entry) -> String {
+  self.repo + " " + self.tag()
+}
+
+///|
+pub fn Entry::release(self : Entry) -> String {
+  self.repo + "-" + self.tag()
+}
+
+///|
+pub fn Entry::formula(self : Entry) -> String {
+  self.owner + "/tap/" + self.repo
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct Runs {
+  newest : String
+  active : Bool
+  success : Bool
+  failed : Bool
+}
+
+///|
+pub fn after(id : String, other : String) -> Bool {
+  id.length() > other.length() || (id.length() == other.length() && id > other)
+}
+
+///|
+pub fn runs(text : String, title : String) -> Runs? {
+  guard (@json.parse(text, preserve_number_repr=true) catch {
+      _ => return None
+    })
+    is Array(list) else {
+    return None
+  }
+  let mut newest = ""
+  let mut active = false
+  let mut success = false
+  let mut failed = false
+  for row in list {
+    guard row
+      is {
+        "displayTitle": String(name),
+        "databaseId": Number(_, repr=Some(id)),
+        "status": String(status),
+        "conclusion": conclusion,
+        ..
+      } &&
+      decimal(id) else {
+      return None
+    }
+    if name != title {
+      continue
+    }
+    if status != "completed" {
+      active = true
+    } else if conclusion is String("success") {
+      success = true
+    } else if !(conclusion is String(_)) {
+      return None
+    }
+    if after(id, newest) {
+      newest = id
+      failed = status == "completed" && conclusion != Json::string("success")
+    }
+  }
+  Some({ newest, active, success, failed, })
+}
+
+///|
+fn decimal(text : String) -> Bool {
+  for char in text {
+    if char < '0' || char > '9' {
+      return false
+    }
+  }
+  !text.is_empty()
+}
