@@ -457,14 +457,13 @@ def red():
 def timed():
     programs()
     for mode, code, count in [("queued", 75, 2), ("busy", 75, 2),
-                              ("afterlost", 75, 2), ("approval", 1, 1),
-                              ("pending", 1, 1), ("running", 1, 1),
+                              ("approval", 1, 1), ("pending", 1, 1),
                               ("cancelpeer", 1, 1), ("cancelerror", 1, 1)]:
         path, row, _ = trial(mode, mode, code, RELEASE_WAIT_LIMIT="0")
         assert tagged(path) == (mode == "cancelerror"), row
         assert len(published(mode)["runs"]) == count, row
         assert row["state"] == "failed", row
-    assert len(calls(["gh", "run", "cancel"])) == 10
+    assert len(calls(["gh", "run", "cancel"])) == 8
 
 
 def observe():
@@ -1070,6 +1069,21 @@ def publisher_drift():
     row = cli("run", plan_id, code=1)["repositories"][0]
     assert row["state"] == "failed" and tagged_head in row["reason"], row
     assert "wrong" not in (HOME / "steps").read_text() and tagged(path)
+
+
+def executing():
+    programs()
+    path, row, _ = trial("slow", "slow", 0, RELEASE_WAIT_LIMIT="0", RELEASE_EXECUTION_LIMIT="30")
+    assert tagged(path) and row["state"] == "done"
+    for mode in ("running", "afterlost", "late"):
+        path, row, plan_id = trial(mode, mode, RELEASE_EXECUTION_LIMIT="0")
+        assert row["step"] == "executing" and tagged(path) and "keeping tag" in row["reason"], row
+        assert row["run"] in row["reason"] and row["state"] == "failed", row
+        assert len(published(mode)["runs"]) == (2 if mode == "afterlost" else 1)
+        ENV["MODE"] = "success"
+        assert cli("run", plan_id)["ok"]
+    assert not calls(["gh", "run", "cancel"])
+    assert len(calls(["gh", "workflow", "run"])) == 5
 
 
 if __name__ == "__main__":

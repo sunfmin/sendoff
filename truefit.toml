@@ -284,3 +284,9 @@ name = "locked-repository"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:10"
 says = "Completed repositories are skipped. After a tag push, the repository identity and tag object lock the release. Later commits cannot prevent cleanup of a failed version."
 check = ["test later pushes leave the locked release intact and cannot strand a failed tag","test a tagged self publisher cannot execute unreviewed code after a restart","test a completed repository is skipped while its dependent resumes after a later push","test the pre-push and receive-pack checks preserve a replacement even during cleanup"]
+
+[[promise]]
+name = "executing-workflow"
+source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:11"
+says = "A job that has a runner has a separate one-hour limit. When that expires, report the run without cancelling it or removing its tag."
+check = ["test execution has its own wait and neither a running retry nor a late runner is cancelled","test a running job is never a runner shortage even beside an unstarted job","test elapsed time survives restarts and an override cannot extend a runner deadline"]

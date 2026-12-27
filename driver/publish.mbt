@@ -163,12 +163,12 @@ async fn Job::publish(self : Job, work : String) -> Unit {
   }
   if !facts.formula ||
     seen.tap.active ||
-    p.step is ("workflow" | "cancelling") ||
+    p.step is ("workflow" | "executing" | "cancelling") ||
     (p.attempts > 0 && p.run == "" && @release.after(seen.tap.newest, p.before)) {
     self.wait_run(work)
   }
   if self.progress().attempts > 0 &&
-    self.progress().step is ("workflow" | "notes" | "cancelling") &&
+    self.progress().step is ("workflow" | "executing" | "notes" | "cancelling") &&
     self.progress().run != "" {
     let body = self.release_body(source=false)
     guard body is Some(body) else {

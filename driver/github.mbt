@@ -4,24 +4,20 @@ fn seconds() -> Int64 {
 }
 
 ///|
-fn interval(key : String, cap : Int32) -> Int32 {
-  guard @env.get_env_var(key) is Some(text) else { return cap }
-  let value = @string.parse_int(text) catch { _ => return cap }
-  if value >= 0 && value < cap {
-    value
-  } else {
-    cap
+fn interval(key : String, cap : Int32, elapsed~ : Int64 = 0) -> Int32 {
+  let requested = @string.parse_int(@env.get_env_var(key).unwrap_or("")) catch {
+    _ => cap
   }
+  @policy.left(requested.to_int64(), elapsed, cap.to_int64()).to_int()
 }
 
 ///|
-fn remaining(since : Int64) -> Int32 {
-  let limit = interval("RELEASE_WAIT_LIMIT", @policy.RUNNER_SECONDS)
+fn remaining(since : Int64, executing~ : Bool = false) -> Int32 {
   let elapsed = seconds() - since
-  if elapsed < 0 || elapsed >= @policy.RUNNER_SECONDS.to_int64() {
-    0
+  if executing {
+    interval("RELEASE_EXECUTION_LIMIT", @policy.EXECUTION_SECONDS, elapsed~)
   } else {
-    @policy.left(limit, elapsed.to_int())
+    interval("RELEASE_WAIT_LIMIT", @policy.RUNNER_SECONDS, elapsed~)
   }
 }
 
@@ -47,15 +43,13 @@ async fn Job::read_gh(
   missing~ : Bool = false,
 ) -> String {
   let p = self.progress()
-  let start = if p.since > 0 && p.step is ("dispatch" | "workflow") {
-    p.since
-  } else {
-    seconds()
-  }
-  let polling = args[0] == "run" && p.step is ("dispatch" | "workflow")
+  let executing = p.step == "executing"
+  let watching = executing || p.step is ("dispatch" | "workflow")
+  let start = if p.since > 0 && watching { p.since } else { seconds() }
+  let polling = args[0] == "run" && watching
   let mut attempt = 0
   while true {
-    let left = remaining(start)
+    let left = remaining(start, executing~)
     let timeout = if left == 0 || left > 30 { 30 } else { left }
     let answer = @async.with_timeout_opt(timeout * 1000, async fn() {
       invoke(self.dir, "gh", args, stderr=Collect)
@@ -69,7 +63,7 @@ async fn Job::read_gh(
       }
     }
     attempt += 1
-    let left = remaining(start)
+    let left = remaining(start, executing~)
     if left == 0 || (!polling && attempt == 5) {
       break
     }

@@ -2,6 +2,9 @@
 pub const RUNNER_SECONDS : Int32 = 1800
 
 ///|
+pub const EXECUTION_SECONDS : Int32 = 3600
+
+///|
 /// Two independent pieces of evidence protect a version. A run can have
 /// made it public before the formula lands. A dispatch can have succeeded
 /// before the first run appears (including when its reply was lost).
@@ -109,24 +112,25 @@ pub(all) struct Jobs {
 ///|
 pub fn Jobs::shortage(
   self : Jobs,
-  failure~ : Bool,
+) -> Bool where {
+  proof_ensure: result => {
+    result == (self.unstarted && !self.red && !self.running)
+  },
+} {
+  self.unstarted && !self.red && !self.running
+}
+
+///|
+pub fn Jobs::awaiting(
+  self : Jobs,
   waiting~ : Bool,
-  expired~ : Bool,
 ) -> Bool where {
   proof_ensure: result => {
     result ==
-    (
-      self.unstarted &&
-      !self.red &&
-      !self.running &&
-      (failure || (waiting && expired && !self.cancelled))
-    )
+    (waiting && self.unstarted && !self.red && !self.running && !self.cancelled)
   },
 } {
-  self.unstarted &&
-  !self.red &&
-  !self.running &&
-  (failure || (waiting && expired && !self.cancelled))
+  waiting && self.shortage() && !self.cancelled
 }
 
 ///|
@@ -141,60 +145,27 @@ pub fn retry(
 }
 
 ///|
-/// The second attempt exists only because the first lacked a runner. At
-/// its deadline distinguish a still busy job from a red or cancelled one.
-pub fn Jobs::timeout(
-  self : Jobs,
-  second~ : Bool,
-  waiting~ : Bool,
-) -> Bool where {
-  proof_ensure: result => {
-    result ==
-    (
-      waiting &&
-      !self.red &&
-      !self.cancelled &&
-      (
-        (self.unstarted && !self.running) ||
-        (second && (self.running || self.unstarted))
-      )
-    )
-  },
-} {
-  waiting &&
-  !self.red &&
-  !self.cancelled &&
-  (
-    (self.unstarted && !self.running) ||
-    (second && (self.running || self.unstarted))
-  )
-}
-
-///|
-/// Both an expired clock and a clock moved backwards stop this wait.
-/// Configuration may shorten a wait, never extend the 30 minute budget.
+/// A backwards clock stops the wait. An override may only shorten it.
 pub fn left(
-  requested : Int32,
-  elapsed : Int32,
-) -> Int32 where {
+  requested : Int64,
+  elapsed : Int64,
+  cap : Int64,
+) -> Int64 where {
+  proof_require: cap >= 0,
   proof_ensure: result => {
-    0 <= result &&
-    result <= RUNNER_SECONDS &&
-    (result == 0 || (elapsed >= 0 && result + elapsed <= RUNNER_SECONDS)) &&
+    result >= 0 &&
+    result <= cap &&
+    (result == 0 || (elapsed >= 0 && result + elapsed <= cap)) &&
     (
       requested < 0 ||
-      requested > RUNNER_SECONDS ||
+      requested > cap ||
       elapsed < 0 ||
       elapsed >= requested ||
       result == requested - elapsed
     )
   },
 } {
-  let limit = if requested < 0 || requested > RUNNER_SECONDS {
-    RUNNER_SECONDS
-  } else {
-    requested
-  }
+  let limit = if requested < 0 || requested > cap { cap } else { requested }
   if elapsed < 0 || elapsed >= limit {
     0
   } else {

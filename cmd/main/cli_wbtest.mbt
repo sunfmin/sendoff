@@ -236,3 +236,8 @@ async test "later pushes leave the locked release intact and cannot strand a fai
 async test "a tagged self publisher cannot execute unreviewed code after a restart" {
   scenario("publisher_drift")
 }
+
+///|
+async test "execution has its own wait and neither a running retry nor a late runner is cancelled" {
+  scenario("executing")
+}

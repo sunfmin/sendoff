@@ -30,15 +30,12 @@ test "one runner retry excludes red jobs, cancellations and pending approvals" {
     cancelled: false,
     running: false,
   }
-  assert_eq(@policy.RUNNER_SECONDS, 1800)
-  assert_false(jobs.shortage(failure=false, waiting=false, expired=true))
-  assert_false(jobs.shortage(failure=false, waiting=true, expired=false))
-  assert_true(jobs.shortage(failure=false, waiting=true, expired=true))
+  assert_false(jobs.awaiting(waiting=false))
+  assert_true(jobs.awaiting(waiting=true))
   let cancelled = { ..jobs, cancelled: true, }
-  assert_false(cancelled.shortage(failure=false, waiting=true, expired=true))
-  assert_true(cancelled.shortage(failure=true, waiting=false, expired=false))
-  let red = { ..jobs, red: true, }
-  assert_false(red.shortage(failure=true, waiting=false, expired=false))
+  assert_false(cancelled.awaiting(waiting=true))
+  assert_true(cancelled.shortage())
+  assert_false({ ..jobs, red: true, }.shortage())
   assert_true(@policy.retry(1, shortage=true, safe=true))
   assert_false(@policy.retry(2, shortage=true, safe=true))
   assert_false(@policy.retry(1, shortage=true, safe=false))
@@ -46,32 +43,37 @@ test "one runner retry excludes red jobs, cancellations and pending approvals" {
 }
 
 ///|
-test "time lost on the first run excuses a running second job only with no red or cancelled peers" {
-  let running : @policy.Jobs = {
-    unstarted: false,
-    red: false,
-    cancelled: false,
-    running: true,
+test "a running job is never a runner shortage even beside an unstarted job" {
+  for mask in 0..<8 {
+    let jobs : @policy.Jobs = {
+      unstarted: (mask & 1) != 0,
+      red: (mask & 2) != 0,
+      cancelled: (mask & 4) != 0,
+      running: true,
+    }
+    assert_false(jobs.shortage())
+    assert_false(jobs.awaiting(waiting=true))
   }
-  assert_true(running.timeout(second=true, waiting=true))
-  assert_false(running.timeout(second=false, waiting=true))
-  assert_false(running.timeout(second=true, waiting=false))
-  assert_false({ ..running, red: true, }.timeout(second=true, waiting=true))
-  assert_false(
-    { ..running, cancelled: true, }.timeout(second=true, waiting=true),
-  )
 }
 
 ///|
 test "elapsed time survives restarts and an override cannot extend a runner deadline" {
-  assert_eq(@policy.left(1800, 0), 1800)
-  assert_eq(@policy.left(1800, 1799), 1)
-  assert_eq(@policy.left(1800, 1800), 0)
-  assert_eq(@policy.left(5, 6), 0)
-  assert_eq(@policy.left(0, 0), 0)
-  assert_eq(@policy.left(2000, 20), 1780)
-  assert_eq(@policy.left(-1, 100), 1700)
-  assert_eq(@policy.left(1800, -1), 0)
+  assert_eq(@policy.RUNNER_SECONDS, 1800)
+  assert_true(@policy.EXECUTION_SECONDS > 45 * 60)
+  for
+    cap in [
+      @policy.RUNNER_SECONDS.to_int64(),
+      @policy.EXECUTION_SECONDS.to_int64(),
+    ] {
+    assert_eq(@policy.left(cap, 0, cap), cap)
+    assert_eq(@policy.left(cap, cap - 1, cap), 1)
+    assert_eq(@policy.left(cap, cap, cap), 0)
+    assert_eq(@policy.left(5, 6, cap), 0)
+    assert_eq(@policy.left(0, 0, cap), 0)
+    assert_eq(@policy.left(cap + 1, 20, cap), cap - 20)
+    assert_eq(@policy.left(-1, 100, cap), cap - 100)
+    assert_eq(@policy.left(cap, -1, cap), 0)
+  }
 }
 
 ///|

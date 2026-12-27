@@ -92,7 +92,8 @@ async fn Job::follow(self : Job) -> Unit {
         while true {
           @async.sleep(60000)
           let p = self.progress()
-          let waiting = if p.run != "" && p.step is ("workflow" | "cancelling") {
+          let waiting = if p.run != "" &&
+            p.step is ("workflow" | "executing" | "cancelling") {
             "run \{p.run} in \{self.entry.tap()}"
           } else {
             activity(p.step)

@@ -52,8 +52,17 @@ async fn Job::cancel(
   }
   self.validate() |> ignore
   let runs = self.runs(source=false)
-  guard runs.newest == id && !runs.success else {
-    raise Problem("workflow changed, keeping the tag")
+  guard runs.newest == id &&
+    runs.active &&
+    !runs.success &&
+    self.jobs(id) is Some(latest) else {
+    raise Problem("run \{id} changed or may be executing, keeping tag")
+  }
+  if latest.running {
+    return Active("in_progress")
+  }
+  guard latest.unstarted else {
+    raise Problem("run \{id} may still publish, keeping tag")
   }
   self.record({ ..p, step: "cancelling", runner: shortage, reason, })
   self.say("\{reason}, cancelling run \{id}")
@@ -89,6 +98,17 @@ async fn Job::source_failure(self : Job) -> String? {
 }
 
 ///|
+async fn Job::executing(self : Job, id : String) -> Unit {
+  self.record({
+    ..self.progress(),
+    step: "executing",
+    since: seconds(),
+    runner: false,
+  })
+  self.say("run \{id} has a runner, waiting for execution")
+}
+
+///|
 async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
   let tap = self.entry.tap()
   let url = "https://github.com/\{tap}/actions/runs/\{id}"
@@ -102,20 +122,38 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
     }
     let source = self.source_failure()
     if state is Active(status) {
-      let left = remaining(p.since)
-      if p.step != "cancelling" && source is None && left > 0 {
+      let executing = p.step == "executing"
+      let left = remaining(p.since, executing~)
+      if executing {
+        guard left > 0 else {
+          raise Problem(
+            "run \{id} may still be executing, keeping tag, inspect \{url}",
+          )
+        }
+        self.pause("run \{id} executing, waiting for \{url}", left, 15)
+        continue
+      }
+      let wait = p.step != "cancelling" && source is None && left > 0
+      if wait && status != "in_progress" {
         self.pause("run \{id} \{status}, waiting for \{url}", left, 15)
+        continue
+      }
+      guard self.jobs(id) is Some(jobs) else {
+        raise Problem("run \{id} jobs unknown, keeping tag, inspect \{url}")
+      }
+      if jobs.running {
+        self.executing(id)
+        continue
+      }
+      if wait {
+        self.pause("run \{id} waiting for a runner", left, 15)
         continue
       }
       let shortage = if p.step == "cancelling" {
         p.runner
-      } else if source is None && self.jobs(id) is Some(jobs) {
-        jobs.timeout(
-          second=p.attempts == 2,
-          waiting=status is ("queued" | "in_progress"),
-        )
       } else {
-        false
+        source is None &&
+        jobs.awaiting(waiting=status is ("queued" | "in_progress"))
       }
       let why = if p.step == "cancelling" {
         p.reason
@@ -130,8 +168,6 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
     }
     match state {
       Finished("success") => return None
-      Finished("cancelled") if self.progress().step == "cancelling" =>
-        return Some((self.progress().reason, self.progress().runner))
       Finished(conclusion) => {
         if @release.formula_matches(self.formula(), self.entry.target) &&
           self.release_body(source=false) is Some(_) {
@@ -140,21 +176,20 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
           self.say("warning: \{warning}")
           return None
         }
-        let jobs = self.jobs(id)
+        if conclusion == "cancelled" && self.progress().step == "cancelling" {
+          return Some((self.progress().reason, self.progress().runner))
+        }
         if source is Some(why) {
           return Some((why, false))
         }
-        if jobs is Some(jobs) &&
-          jobs.shortage(
-            failure=conclusion == "failure",
-            waiting=false,
-            expired=false,
-          ) {
+        if conclusion == "failure" &&
+          self.jobs(id) is Some(jobs) &&
+          jobs.shortage() {
           return Some(("GitHub gave run \{id} no runner", true))
         }
         return Some(("workflow did not succeed, inspect \{inspect}", false))
       }
-      Active(_) => raise Problem("run \{id} may still publish, keeping tag")
+      Active(_) => self.executing(id)
     }
   } nobreak {
     raise Problem("cannot read \{url}")

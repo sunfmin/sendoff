@@ -77,7 +77,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Run only when the owner asks. Skip completed repositories. Before tagging, a changed checkout or origin voids the plan. Plan again. After tagging, the tag object and repository identity must still match. Later commits can land while the workflow runs. A local publisher still needs its clean, approved checkout. On the precise version commit, run `greenlight run ./gate.sh` unless this plan records a pass. Build before pushing. The first machine to create the tag on origin owns the release. Neither push is forced.
           #|
-          #|Wait for the tap workflow or the repository's publisher. A runner shortage gets at most {const:wait} seconds per attempt and one retry. A source build or archive keeps the tag safe while the tap retries. Cleanup can only delete this run’s exact unpublished tag object. `RELEASE_WAIT_LIMIT` can shorten each attempt and `RELEASE_POLL` can shorten the interval between polls, both in seconds. A lost reply is checked against the runs. When a dispatch may still publish, keep its tag and inspect `status` before continuing. A public version stays. Fix it in a later version.
+          #|Wait for the tap workflow or the repository's publisher. A runner shortage gets at most {const:wait} seconds per attempt and one retry. A source build or archive keeps the tag safe while the tap retries. Cleanup can only delete this run’s exact unpublished tag object. Once a job starts, allow {const:execution} seconds for execution. At that limit, report the run and keep its tag. An executing run is never cancelled. `RELEASE_WAIT_LIMIT`, `RELEASE_EXECUTION_LIMIT` and `RELEASE_POLL` can shorten the queue wait, execution wait and poll interval in seconds. A lost reply is checked against the runs. When a dispatch may still publish, keep its tag and inspect `status` before continuing. A public version stays. Fix it in a later version.
           #|
           #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install or upgrade through Homebrew on this machine and check `--version` before releasing dependents. A failure blocks those dependents. The rest continue. Progress goes to stderr.
           #|
@@ -221,6 +221,7 @@ fn manual() -> @help.Help[Command] {
   .table("refusal", @core.Refusal::all())
   .table("release", @release.Fault::all())
   .constant("wait", @policy.RUNNER_SECONDS)
+  .constant("execution", @policy.EXECUTION_SECONDS)
   .constant("failed", @release.FAILED)
   .constant("runner", @release.NO_RUNNER)
   .constant("universal", @release.defaults.archs)

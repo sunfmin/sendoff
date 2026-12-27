@@ -55,7 +55,8 @@ def jobs():
     skipped = job(5, "skipped")
     active = job(6, None, True)
     return {"mixed": [failed, unstarted], "code": [failed],
-            "skipped": [success, skipped], "running": [active],
+            "skipped": [success, skipped], "running": [active], "slow": [active],
+            "late": [active] if data.get("checks", 0) > 1 else [unstarted],
             "ongoing": [failed], "source": [failed], "mirror": [failed],
             "afterlost": [active] if len(data["runs"]) > 1 else [unstarted],
             "cancelpeer": [unstarted, cancelled],
@@ -175,7 +176,9 @@ elif args[:2] == ["run", "view"]:
                 or (mode in ("afterlost", "retry") and len(data["runs"]) == 1)):
             outcome = "cancelled" if mode == "cancelled" else "failure"
             run.update(status="completed", conclusion=outcome)
-        elif mode in ("busy", "running", "afterlost", "cancelpeer"):
+        elif mode == "slow" and run["status"] == "queued":
+            run["status"] = "in_progress"
+        elif mode in ("busy", "running", "afterlost", "cancelpeer", "late"):
             run["status"] = "in_progress"
         elif mode in ("pending", "approval"):
             run["status"] = "waiting" if mode == "approval" else "pending"
@@ -193,6 +196,9 @@ elif args[0] == "api":
             sys.exit(1)
         if mode == "retry":
             fail_read("jobs")
+        if mode == "late":
+            data["checks"] = data.get("checks", 0) + 1
+            save()
         print(json.dumps({"jobs": jobs(), "total_count": len(jobs())}))
     elif "/contents/Formula/" in path:
         assert path == f"repos/{tap}/contents/Formula/{name}.rb"
