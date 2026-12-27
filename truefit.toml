@@ -52,3 +52,57 @@ faults = ["bad-option"]
 name = "refuse-invalid-invocation"
 fault = "bad-option"
 args = ["run", "--invalid-argument"]
+
+[[promise]]
+name = "cli-only"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:5"
+says = "It deploys no site and submits to no app store."
+check = ["test help reserves confirmation for the owner and gives the release contract","test unknown, duplicate and unsafe release settings are refused"]
+
+[[promise]]
+name = "independent-tool"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:6"
+says = "It is a tool of its own"
+check = ["test the binary reports missing tools and refuses an unconfirmed release"]
+
+[[promise]]
+name = "review-batch"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:7"
+says = "The plan names each repository, the version it has and gets (the next patch unless told), and the commits in between."
+check = ["test a saved plan lists numeric ranges and gates in dependency order","test patches are bounded and ordered numerically"]
+
+[[promise]]
+name = "confirmation"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:7"
+says = "Confirming the plan's id runs it."
+check = ["test a failing gate is on the exact version commit and prevents every push","test the binary reports missing tools and refuses an unconfirmed release"]
+
+[[promise]]
+name = "stale-plan"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:7"
+says = "When a repository moved since, the plan is void and says what moved."
+check = ["test a moved checkout voids confirmation before any gate or push","test a change to any confirmed fact voids the plan"]
+
+[[promise]]
+name = "no-automatic-release"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:8"
+says = "There is no daemon and nothing starts by itself."
+check = ["test a saved plan lists numeric ranges and gates in dependency order"]
+
+[[promise]]
+name = "owner-request"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:8"
+says = "releasing only when the owner asks stays the agent's rule, and the help says so."
+check = ["test help reserves confirmation for the owner and gives the release contract"]
+
+[[promise]]
+name = "notes"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:9"
+says = "Release notes are the commit titles between the two tags."
+check = ["test a saved plan lists numeric ranges and gates in dependency order"]
+
+[[promise]]
+name = "private-notes"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:9"
+says = "A private repository's notes hold the version alone, since the tap is public."
+check = ["test a private plan cannot put commit titles in notes or the store"]
