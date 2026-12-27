@@ -1,0 +1,140 @@
+///|
+pub const RUNNER_SECONDS : Int32 = 1800
+
+///|
+/// Two independent pieces of evidence protect a version. A run can have
+/// made it public before the formula lands. A dispatch can have succeeded
+/// before the first run appears (including when its reply was lost).
+#derive(Eq, Debug)
+pub(all) struct Evidence {
+  ours : Bool
+  public_version : Bool
+  formula : Bool
+  active : Bool
+  success : Bool
+  uncertain : Bool
+  failed : Bool
+}
+
+///|
+pub fn Evidence::may_remove(
+  self : Evidence,
+) -> Bool where {
+  proof_ensure: result => {
+    result ==
+    (
+      self.ours &&
+      self.failed &&
+      !self.active &&
+      !self.success &&
+      !self.public_version &&
+      !self.formula &&
+      !self.uncertain
+    )
+  },
+} {
+  self.ours &&
+  self.failed &&
+  !self.active &&
+  !self.success &&
+  !self.public_version &&
+  !self.formula &&
+  !self.uncertain
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum Next {
+  Hold
+  Publish
+  Observe
+  Verify
+  Stop
+}
+
+///|
+/// A second dispatch requires a separately authorised runner retry. An
+/// unknown disposition calls for observation, including on a fresh host.
+pub fn Evidence::next(
+  self : Evidence,
+  issued~ : Bool,
+) -> Next where {
+  proof_ensure: result => {
+    match result {
+      Publish =>
+        self.ours &&
+        !issued &&
+        !self.active &&
+        !self.uncertain &&
+        !self.failed &&
+        !self.success &&
+        !self.public_version &&
+        !self.formula
+      Verify => self.formula && !self.active && !self.uncertain
+      Hold => !self.ours || self.public_version
+      Observe => self.active || self.uncertain || self.success || issued
+      Stop => self.failed
+    }
+  },
+} {
+  if self.uncertain || self.active {
+    Observe
+  } else if self.formula {
+    Verify
+  } else if self.success {
+    Observe
+  } else if self.failed {
+    Stop
+  } else if !self.ours || self.public_version {
+    Hold
+  } else if issued {
+    Observe
+  } else {
+    Publish
+  }
+}
+
+///|
+/// GitHub assigns no runner to a skipped job either. A failure of a job
+/// that ran is a code failure even if another job never started.
+#derive(Eq, Debug)
+pub(all) struct Jobs {
+  unstarted : Bool
+  red : Bool
+  cancelled : Bool
+  running : Bool
+}
+
+///|
+pub fn Jobs::shortage(
+  self : Jobs,
+  failure~ : Bool,
+  waiting~ : Bool,
+  expired~ : Bool,
+) -> Bool where {
+  proof_ensure: result => {
+    result ==
+    (
+      self.unstarted &&
+      !self.red &&
+      !self.running &&
+      (failure || (waiting && expired && !self.cancelled))
+    )
+  },
+} {
+  self.unstarted &&
+  !self.red &&
+  !self.running &&
+  (failure || (waiting && expired && !self.cancelled))
+}
+
+///|
+pub fn retry(
+  attempts : Int32,
+  shortage~ : Bool,
+  safe~ : Bool,
+) -> Bool where {
+  proof_ensure: result => result == (attempts == 1 && shortage && safe),
+} {
+  attempts == 1 && shortage && safe
+}

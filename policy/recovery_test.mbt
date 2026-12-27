@@ -1,0 +1,43 @@
+///|
+test "neither an existing tag nor a possible publication can be undone" {
+  for bits in 0..<128 {
+    let seen : @policy.Evidence = {
+      ours: (bits & 1) != 0,
+      public_version: (bits & 2) != 0,
+      formula: (bits & 4) != 0,
+      active: (bits & 8) != 0,
+      success: (bits & 16) != 0,
+      uncertain: (bits & 32) != 0,
+      failed: (bits & 64) != 0,
+    }
+    assert_eq(seen.may_remove(), bits == 65)
+    assert_eq(seen.next(issued=false) == Publish, bits == 1)
+    assert_false(seen.next(issued=true) == Publish)
+    if seen.active || seen.uncertain {
+      assert_eq(seen.next(issued=true), Observe)
+    }
+  }
+}
+
+///|
+test "one runner retry excludes red jobs, cancellations and pending approvals" {
+  let jobs : @policy.Jobs = {
+    unstarted: true,
+    red: false,
+    cancelled: false,
+    running: false,
+  }
+  assert_eq(@policy.RUNNER_SECONDS, 1800)
+  assert_false(jobs.shortage(failure=false, waiting=false, expired=true))
+  assert_false(jobs.shortage(failure=false, waiting=true, expired=false))
+  assert_true(jobs.shortage(failure=false, waiting=true, expired=true))
+  let cancelled = { ..jobs, cancelled: true, }
+  assert_false(cancelled.shortage(failure=false, waiting=true, expired=true))
+  assert_true(cancelled.shortage(failure=true, waiting=false, expired=false))
+  let red = { ..jobs, red: true, }
+  assert_false(red.shortage(failure=true, waiting=false, expired=false))
+  assert_true(@policy.retry(1, shortage=true, safe=true))
+  assert_false(@policy.retry(2, shortage=true, safe=true))
+  assert_false(@policy.retry(1, shortage=true, safe=false))
+  assert_false(@policy.retry(1, shortage=false, safe=true))
+}
