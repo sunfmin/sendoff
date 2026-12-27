@@ -134,14 +134,27 @@ pub fn Jobs::awaiting(
 }
 
 ///|
-pub fn retry(
+pub fn Evidence::retry(
+  self : Evidence,
   attempts : Int32,
   shortage~ : Bool,
-  safe~ : Bool,
+  failed~ : Bool,
 ) -> Bool where {
-  proof_ensure: result => result == (attempts == 1 && shortage && safe),
+  proof_ensure: result => {
+    result ==
+    (
+      attempts == 1 &&
+      shortage &&
+      failed &&
+      self.ours &&
+      !self.active &&
+      !self.success &&
+      !self.public_version &&
+      !self.formula
+    )
+  },
 } {
-  attempts == 1 && shortage && safe
+  attempts == 1 && shortage && failed && self.ours && self.tap_clear()
 }
 
 ///|

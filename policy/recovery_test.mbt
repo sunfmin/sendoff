@@ -12,6 +12,13 @@ test "neither an existing tag nor a possible publication can be undone" {
     assert_eq(seen.may_remove(failed=true), bits == 1)
     assert_false(seen.may_remove(failed=false))
     assert_eq(seen.tap_clear(), (bits & 30) == 0)
+    assert_eq(
+      seen.retry(1, shortage=true, failed=true),
+      bits == 1 || bits == 33,
+    )
+    assert_false(seen.retry(2, shortage=true, failed=true))
+    assert_false(seen.retry(1, shortage=false, failed=true))
+    assert_false(seen.retry(1, shortage=true, failed=false))
     for publisher in [true, false] {
       assert_eq(
         seen.next(issued=false, publisher~) == Publish,
@@ -36,10 +43,6 @@ test "one runner retry excludes red jobs, cancellations and pending approvals" {
   assert_false(cancelled.awaiting(waiting=true))
   assert_true(cancelled.shortage())
   assert_false({ ..jobs, red: true, }.shortage())
-  assert_true(@policy.retry(1, shortage=true, safe=true))
-  assert_false(@policy.retry(2, shortage=true, safe=true))
-  assert_false(@policy.retry(1, shortage=true, safe=false))
-  assert_false(@policy.retry(1, shortage=false, safe=true))
 }
 
 ///|

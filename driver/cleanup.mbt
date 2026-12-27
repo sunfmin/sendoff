@@ -84,14 +84,13 @@ async fn Job::failed(
 ) -> Unit {
   let p = self.progress()
   let (facts, failed) = self.failure_facts()
-  let safe = facts.ours && failed && facts.tap_clear()
-  if @policy.retry(p.attempts, shortage~, safe~) {
+  if facts.retry(p.attempts, shortage~, failed~) {
     self.say("\{reason}, trying once more")
     self.dispatch(work, p.run)
     return
   }
   guard facts.may_remove(failed~) else {
-    if shortage && safe && p.attempts == 2 {
+    if shortage && p.attempts == 2 && failed && facts.ours && facts.tap_clear() {
       self.record({ ..p, step: "workflow", runner: true, })
     }
     raise Problem(
