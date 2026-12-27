@@ -85,8 +85,14 @@ async fn Job::validate(self : Job) -> Checkout {
   let own_tag = tag is Some(t) &&
     t.object == p.tag_object &&
     t.commit == expected
+  let config = tracked_contract(tree.dir) catch {
+    Problem(why) => raise Moved("\{e.repo}: \{why}")
+    error => raise error
+  }
   let change = @policy.drift(
-    identity=tree.owner == e.owner && tree.private_repo == e.private_repo,
+    identity=tree.owner == e.owner &&
+      tree.private_repo == e.private_repo &&
+      config == e.config,
     branch=tree.branch == e.branch && remote.branch == e.branch,
     clean=!tree.dirty,
     head=tree.head == expected || resuming_version,
@@ -100,7 +106,7 @@ async fn Job::validate(self : Job) -> Checkout {
   )
   let why = match change {
     Stable => return tree
-    Repository => "origin identity or visibility changed"
+    Repository => "origin identity, visibility or sendoff.toml changed"
     Branch => "branch changed, expected \{e.branch}"
     Dirty => "checkout is dirty"
     Head => "HEAD moved from \{expected} to \{tree.head}"

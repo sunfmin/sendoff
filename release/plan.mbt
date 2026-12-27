@@ -78,13 +78,19 @@ pub fn Entry::blocker(
 pub fn order(root : String, input : Array[Entry]) -> Plan {
   let entries = FixedArray::from_array(input)
   let placed = FixedArray::make(entries.length(), false)
+  let ready = FixedArray::make(entries.length(), false)
   let result = []
   while result.length() < entries.length() {
     let before = result.length()
     for i, entry in entries {
       if !placed[i] && entry.blocker(entries, placed) is None {
         placed[i] = true
-        result.push(entry)
+        if entry.reason == "" && entry.blocker(entries, ready) is Some(name) {
+          result.push({ ..entry, reason: "prerequisite \{name} was refused", })
+        } else {
+          ready[i] = entry.reason == ""
+          result.push(entry)
+        }
       }
     }
     if before == result.length() {

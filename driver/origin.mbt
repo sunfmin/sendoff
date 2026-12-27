@@ -34,18 +34,42 @@ priv struct Checkout {
 }
 
 ///|
-/// Resolve hosting facts through gh without handling credentials. Refuse
-/// separate push URLs: the branch we observe must be the one we update.
+/// Only tracked, visible files can opt a checkout in. ls-files -v marks
+/// files hidden by assume-unchanged or skip-worktree with a different flag.
+async fn tracked_contract(dir : String) -> @release.Config {
+  let config = configuration(dir)
+  let names = ["sendoff.toml", "gate.sh", script]
+  if config.version_file != "" {
+    names.push(config.version_file)
+  }
+  let listed = invoke(
+    dir,
+    "git",
+    ["ls-files", "-v", "--error-unmatch", "--", ..names],
+  )
+  let files = listed.stdout_text().split("\n").to_array()
+  guard listed.exit_code == 0 && names.all(name => files.contains("H " + name)) else {
+    raise Problem(
+      "sendoff.toml, gate, build and version files must be tracked and visible to git",
+    )
+  }
+  config
+}
+
+///|
+/// Ask for config key names alone. Multiple URLs, mirrors and push URLs
+/// could send a ref to a different destination than the one we checked.
 async fn checkout(root : String, repo : String) -> Checkout {
   let dir = "\{root}/\{repo}"
   guard @fs.kind(dir, follow_symlink=false) == Directory &&
     git(dir, ["rev-parse", "--show-toplevel"]) == dir else {
     raise Problem("expected a checkout directly under the root")
   }
-  let push = invoke(dir, "git", [
-    "config", "--name-only", "--get-regexp", "^remote\\.origin\\.pushurl$",
+  let destinations = invoke(dir, "git", [
+    "config", "--name-only", "--get-regexp", "^remote\\.origin\\.(url|pushurl|mirror)$",
   ])
-  guard push.exit_code == 1 else {
+  guard destinations.exit_code == 0 &&
+    destinations.stdout_text().trim() == "remote.origin.url" else {
     raise Problem("origin must have one destination for reading and pushing")
   }
   let head = git(dir, ["rev-parse", "--verify", "HEAD"])
@@ -91,7 +115,7 @@ async fn inspect_entry(
   requested : String?,
 ) -> @release.Entry {
   let tree = checkout(root, repo)
-  let config = configuration(tree.dir)
+  let config = tracked_contract(tree.dir)
   guard tree.branch == tree.origin.branch else {
     raise Problem(
       "checkout must be on origin's default branch \{tree.origin.branch}",

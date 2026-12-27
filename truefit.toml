@@ -114,7 +114,7 @@ check = ["test a failing gate is on the exact version commit and prevents every 
 name = "stale-plan"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:7"
 says = "When a repository moved since, the plan is void and says what moved."
-check = ["test a moved checkout voids confirmation before any gate or push","test a change to any confirmed fact voids the plan"]
+check = ["test a moved checkout voids confirmation before any gate or push","test a change to any confirmed fact voids the plan","test a missing or edited contract voids a confirmed plan before any gate","test gate and build changes to the reviewed tree invalidate the batch before its first push"]
 
 [[promise]]
 name = "no-automatic-release"
@@ -222,7 +222,7 @@ check = ["test a public version or a tag held by another release is never claime
 name = "file-per-repository"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:3"
 says = "A repository carries a small file that says how it is released, and which other tools its gate runs."
-check = ["test a repository can take all defaults or name just its exceptions","test the gate checks the actual offline build and refuses a broken formula","test a saved plan lists numeric ranges and gates in dependency order"]
+check = ["test the reviewed contract must be tracked and origin must have one destination","test a repository can take all defaults or name just its exceptions","test the gate checks the actual offline build and refuses a broken formula","test a saved plan lists numeric ranges and gates in dependency order"]
 
 [[promise]]
 name = "dependency-order"

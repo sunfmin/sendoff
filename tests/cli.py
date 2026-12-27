@@ -166,6 +166,7 @@ fi
     executable(path / "packaging/release.sh", header + publisher + r'''
 test "$1" = build
 test "$CARGO_NET_OFFLINE" = true
+if [ "${DIRTY_BUILD:-}" = "$name" ]; then echo change > changed; fi
 test "${BROKEN:-}" != build || { echo private-diagnostic >&2; exit 1; }
 version=${2#v}
 mkdir -p "$3"
@@ -805,6 +806,69 @@ def migration():
     assert cli("plan", "later")["order"] == []
     assert len(calls(["gh", "workflow", "run"])) == 1
     assert "later" not in (HOME / "steps").read_text()
+
+
+def contract_identity():
+    programs()
+    ignored = checkout("ignored")
+    git(ignored, "rm", "-q", "--cached", "sendoff.toml")
+    (ignored / ".git/info/exclude").write_text("sendoff.toml\n")
+    git(ignored, "commit", "-qm", "Untrack contract")
+    sync(ignored)
+    two = checkout("double")
+    git(two, "config", "--add", "remote.origin.url", str(remote(ignored)))
+    different = checkout("pushurl")
+    git(different, "config", "remote.origin.pushurl", str(remote(ignored)))
+    hidden = checkout("hidden")
+    git(hidden, "update-index", "--assume-unchanged", "sendoff.toml")
+    (hidden / "sendoff.toml").write_text('publish = "self"\n')
+    checkout("dependent", 'needs = ["ignored"]')
+    checkout("transitive", 'needs = ["dependent"]')
+    result = cli("plan", "double", "pushurl", "hidden", "transitive", "dependent", "ignored")
+    rows = {r["repo"]: r for r in result["repositories"]}
+    assert not result["order"], result
+    for name in ("double", "pushurl"):
+        assert "destination" in rows[name]["reason"], rows[name]
+    for name in ("hidden", "ignored"):
+        assert "tracked" in rows[name]["reason"], rows[name]
+    for name, blocked in (("dependent", "ignored"), ("transitive", "dependent")):
+        assert blocked in rows[name]["reason"], rows[name]
+    assert str(remote(ignored)) not in str(cli("db", "export"))
+    assert not (HOME / "steps").exists()
+
+
+def drift():
+    programs()
+    path = checkout("alpha")
+    checkout("beta")
+    saved = cli("plan", "alpha", "beta")
+    ENV["DIRTY"] = "alpha"
+    result = cli("run", saved["id"], code=1)
+    assert "dirty" in str(result) and all(r["state"] == "void" for r in result["repositories"])
+    assert not tagged(path) and "beta" not in (HOME / "steps").read_text()
+    del ENV["DIRTY"]
+    ENV["DIRTY_BUILD"] = "beta"
+    second = cli("plan", "beta")
+    answer = cli("run", second["id"], code=1)
+    assert "dirty" in str(answer) and answer["repositories"][0]["state"] == "void", answer
+    assert not calls(["gh", "workflow", "run"])
+
+
+def changed_contract():
+    programs()
+    for name in ("missing", "edited", "invisible"):
+        path = checkout(name)
+        saved = cli("plan", name)
+        if name == "missing":
+            (path / "sendoff.toml").unlink()
+        else:
+            if name == "invisible":
+                git(path, "update-index", "--assume-unchanged", "sendoff.toml")
+            (path / "sendoff.toml").write_text('archs = "arm64"\n')
+        row = cli("run", saved["id"], code=1)["repositories"][0]
+        assert row["state"] == "void" and name in row["reason"], row
+        assert not tagged(path)
+    assert not (HOME / "steps").exists()
 
 
 if __name__ == "__main__":

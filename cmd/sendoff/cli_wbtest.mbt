@@ -161,3 +161,18 @@ async test "bad formula, archive, architecture, signature, download and brew fai
 async test "one tool with only build goes first while unmigrated tools stay untouched" {
   scenario("migration")
 }
+
+///|
+async test "the reviewed contract must be tracked and origin must have one destination" {
+  scenario("contract_identity")
+}
+
+///|
+async test "gate and build changes to the reviewed tree invalidate the batch before its first push" {
+  scenario("drift")
+}
+
+///|
+async test "a missing or edited contract voids a confirmed plan before any gate" {
+  scenario("changed_contract")
+}
