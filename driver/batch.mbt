@@ -226,7 +226,10 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
   }
   for i, job in jobs {
     let p = job.progress()
-    if p.state is ("refused" | "done") || p.step == "retired" || unavailable[i] {
+    if p.state == "refused" ||
+      p.finished() ||
+      p.step == "retired" ||
+      unavailable[i] {
       continue
     }
     if !job.entry.current() &&

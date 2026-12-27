@@ -5,6 +5,9 @@ pub const RUNNER_SECONDS : Int32 = 1800
 pub const EXECUTION_SECONDS : Int32 = 3600
 
 ///|
+pub const AFTER_SECONDS : Int32 = 300
+
+///|
 /// Two independent pieces of evidence protect a version. A run can have
 /// made it public before the formula lands. A dispatch can have succeeded
 /// before the first run appears (including when its reply was lost).

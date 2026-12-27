@@ -19,6 +19,12 @@ pub(all) struct Progress {
 }
 
 ///|
+/// A release can be done for dependents while its last step is still owed.
+pub fn Progress::finished(self : Progress) -> Bool {
+  self.state == "done" && self.step == "installed"
+}
+
+///|
 pub fn Entry::initial(self : Entry) -> Progress {
   {
     state: if self.reason == "" || self.current() {
@@ -79,14 +85,14 @@ pub fn Batch::report(
     fields["cursor"] = Json::string(self.cursor)
   }
   if run {
-    let ok = preview || self.progress.all(p => p.state == "done")
+    let ok = preview || self.progress.all(p => p.finished())
     fields["ok"] = Json::boolean(ok)
     fields["changed"] = Json::boolean(changed)
     if !ok &&
       self.progress.any(p => p.runner && p.step is ("retired" | "workflow")) &&
       self.progress.all(p => {
         (p.runner && p.step is ("retired" | "workflow")) ||
-        p.state == "done" ||
+        p.finished() ||
         p.state == "blocked"
       }) {
       fields["runner"] = Json::boolean(true)

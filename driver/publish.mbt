@@ -5,10 +5,33 @@ async fn Job::require_new_version(self : Job, tagged~ : Bool) -> Unit {
   let e = self.entry
   check_public_version(self.dir, e, tagged~) |> ignore
   let tree = self.validate(require_tag=tagged)
-  let head = self.progress().commit
-  guard e.config.publish != "self" || (tree.head == head && !tree.dirty) else {
-    raise Problem("resume the publisher from a clean checkout at \{head}")
+  if e.config.publish == "self" {
+    self.require_script(tree)
   }
+}
+
+///|
+async fn Job::require_script(self : Job, tree : Checkout) -> Unit {
+  let head = self.progress().commit
+  guard tree.head == head &&
+    !tree.dirty &&
+    tracked_contract(tree.dir) == self.entry.config else {
+    raise Problem("resume from a clean checkout at \{head}")
+  }
+}
+
+///|
+async fn Job::run_script(
+  self : Job,
+  name : String,
+  args : Array[String],
+) -> Int32 {
+  invoke(
+    self.dir,
+    "\{self.dir}/\{script}",
+    [name, self.entry.tag(), ..args],
+    stdout=Discard,
+  ).exit_code
 }
 
 ///|
@@ -31,13 +54,7 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
     since: seconds(),
   })
   if e.config.publish == "self" {
-    let ran = invoke(
-      self.dir,
-      "\{self.dir}/\{script}",
-      ["publish", e.tag(), "\{work}/out", "\{work}/notes"],
-      stdout=Discard,
-    )
-    if ran.exit_code != 0 {
+    if self.run_script("publish", ["\{work}/out", "\{work}/notes"]) != 0 {
       self.record({ ..self.progress(), step: "publish_failed", })
       self.failed(work, "publisher failed", shortage=false)
     }

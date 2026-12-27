@@ -78,6 +78,16 @@ async test "tag once, publish the approved notes, verify the tap, install and sk
 }
 
 ///|
+async test "a failed or timed out after step leaves dependents free and resumes alone" {
+  scenario("after")
+}
+
+///|
+async test "a dirty or later checkout leaves the after step owed on a finished release" {
+  scenario("after_drift")
+}
+
+///|
 async test "one retry for an unstarted job, then 75 and removal of just our unpublished tag" {
   scenario("runner")
 }

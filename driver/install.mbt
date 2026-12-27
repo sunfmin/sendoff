@@ -116,12 +116,39 @@ async fn Job::install(self : Job) -> Unit {
 }
 
 ///|
-fn Job::complete(self : Job) -> Unit raise {
-  self.record({
+async fn Job::complete(self : Job) -> Unit {
+  let installed : @release.Progress = {
     ..self.progress(),
     state: "done",
     step: "installed",
     reason: "",
     runner: false,
-  })
+  }
+  if !self.entry.current() && self.entry.config.after is Some(name) {
+    // Save the obligation before calling the script, including on a restart.
+    let owed = { ..installed, step: "after \{name}", }
+    self.record(owed)
+    self.say(owed.step)
+    let limit = interval("RELEASE_AFTER_LIMIT", @policy.AFTER_SECONDS)
+    let reason = try {
+      let ran = @async.with_timeout_opt(limit * 1000, async fn() {
+        self.require_script(self.validate(require_tag=true))
+        self.run_script(name, [])
+      })
+      match ran {
+        Some(0) => ""
+        Some(code) => "\{script} \{name} exited \{code}"
+        None => "\{script} \{name} timed out after \{limit}s"
+      }
+    } catch {
+      Problem(why) | Moved(why) => why
+      _ => "could not check the checkout or run \{script} \{name}"
+    }
+    if reason != "" {
+      self.say(reason)
+      self.record({ ..owed, reason, })
+      return
+    }
+  }
+  self.record(installed)
 }

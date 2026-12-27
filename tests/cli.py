@@ -104,12 +104,12 @@ def await_pause(proc, home=HOME):
         time.sleep(.02)
 
 
-def interrupt(plan_id, point, expected, sig=signal.SIGKILL):
+def interrupt(plan_id, point, expected, sig=signal.SIGKILL, state="running"):
     proc = start(plan_id, point)
     try:
         await_pause(proc)
         row = cli("status", plan_id)["repositories"][0]
-        assert row["state"] == "running" and row["step"] == expected, (point, row)
+        assert row["state"] == state and row["step"] == expected, (point, row)
         if point == "gate":
             assert cli("run", plan_id, code=1)["faults"][0]["code"] == "busy"
         proc.send_signal(sig)
@@ -152,6 +152,19 @@ def project(name, config=""):
     header = r'''
 name=${PWD##*/}
 echo "$1 $name $2" >> "$HOME/steps"
+'''
+    if 'after =' in config:
+        header += r'''
+if [ "$1" = scoop ] || [ "$1" = notify ]; then
+    test "$#" = 2
+    test "$("$name" --version)" = "$name ${2#v}"
+    if [ "${STOP_AT:-}" = after ]; then exec "$TEST_WORLD/pause" after; fi
+    case "${TEST_AFTER:-}" in
+        fail) echo 'private output' >&2; exit 23 ;;
+        hang) exec python3 -c 'import time; time.sleep(15)' ;;
+    esac
+    exit 0
+fi
 '''
     publisher = r'''
 if [ "$1" = publish ]; then
@@ -489,6 +502,68 @@ def publish():
     assert not calls(["gh", "release", "delete"])
 
 
+def after():
+    programs()
+    path = checkout("parser", 'after = "scoop"')
+    checkout("editor", 'needs = ["parser"]')
+    plan_id = cli("plan", "editor", "parser")["id"]
+    ENV.update(TEST_AFTER="fail", WRONG_COMMAND="parser")
+    first = cli("run", plan_id, code=1)
+    assert "--version" in first["repositories"][0]["reason"]
+    assert "scoop" not in (HOME / "steps").read_text()
+    del ENV["WRONG_COMMAND"]
+    result = cli("run", plan_id, code=1)
+    [owed, dependent] = result["repositories"]
+    assert not result["ok"] and owed["state"] == dependent["state"] == "done", result
+    assert owed["step"] == "after scoop" and "23" in owed["reason"], owed
+    assert cli("status", plan_id)["repositories"] == result["repositories"]
+    assert "private output" not in str(cli("db", "export"))
+    assert published("parser")["version"] == "1.9.10" and tagged(path)
+    steps = (HOME / "steps").read_text()
+    step = "scoop parser v1.9.10\n"
+    assert steps.rindex("brew --prefix parser") < steps.index(step) < steps.index("gate editor")
+    ENV.update(TEST_AFTER="hang", RELEASE_AFTER_LIMIT="1")
+    timed = cli("run", plan_id, code=1)["repositories"][0]
+    assert timed["state"] == "done" and "timed out" in timed["reason"], timed
+    del ENV["TEST_AFTER"]
+    del ENV["RELEASE_AFTER_LIMIT"]
+    pause_points()
+    interrupt(plan_id, "after", "after scoop", state="done")
+    # Origin advances, but the checkout still holds the released commit.
+    later = git(path, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "Later work")
+    git(remote(path), "fetch", "-q", str(path), later + ":refs/heads/main")
+    resumed = cli("run", plan_id)
+    assert resumed["ok"] and resumed["repositories"][1] == dependent, resumed
+    assert not resumed["repositories"][0]["reason"] and not cli("run", plan_id)["changed"]
+    assert (HOME / "steps").read_text() == steps + step * 3
+    assert len(calls(["gh", "workflow", "run"])) == 2 and tagged(path)
+
+
+def after_drift():
+    programs()
+    pause_points()
+    path = checkout("tool", 'after = "notify"')
+    saved = cli("plan", "tool")
+    head = saved["repositories"][0]["head"]
+    interrupt(saved["id"], "version-check", "checking --version")
+    executable(path / "packaging/release.sh", 'echo wrong >> "$HOME/steps"')
+    for change in ("dirty", "hidden", "committed"):
+        if change == "hidden":
+            git(path, "update-index", "--assume-unchanged", "packaging/release.sh")
+        if change == "committed":
+            git(path, "update-index", "--no-assume-unchanged", "packaging/release.sh")
+            commit(path, "Later work")
+            sync(path)
+        [row] = cli("run", saved["id"], code=1)["repositories"]
+        assert row["state"] == "done" and row["step"] == "after notify", row
+        if change == "hidden":
+            assert "visible to git" in row["reason"], row
+        else:
+            assert "clean checkout" in row["reason"] and head in row["reason"], row
+        assert "wrong" not in (HOME / "steps").read_text()
+        assert git(remote(path), "rev-parse", "v1.9.10^{}") == head
+
+
 def trial(name, mode, code=1, **options):
     path = checkout(name)
     ENV.update(MODE=mode, **options)
@@ -664,7 +739,7 @@ def self_publish():
     programs()
     ENV["GIT_TRACE2_EVENT"] = str(HOME / "trace")
     ENV.update(PRIVATE="quiet", MODE="split")
-    path = checkout("quiet", 'publish = "self"\nversion_file = "Cargo.toml"\n')
+    path = checkout("quiet", 'publish = "self"\nversion_file = "Cargo.toml"\nafter = "notify"\n')
     (path / "Cargo.toml").write_text('[package]\nname = "quiet"\nversion = "1.9.9"\n')
     (path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "quiet"\nversion = "1.9.9"\n')
     git(path, "add", "Cargo.toml", "Cargo.lock")
@@ -688,6 +763,7 @@ def self_publish():
     steps = (HOME / "steps").read_text()
     assert steps.count("publish quiet v1.9.10") == 1, steps
     assert "verified arm64" in steps and "verified x86_64" in steps, steps
+    assert steps.endswith("notify quiet v1.9.10\n"), steps
     assert cli("run", before["id"])["changed"] is False
     assert (HOME / "steps").read_text().count("publish quiet v1.9.10") == 1
 
@@ -1365,7 +1441,7 @@ def tap_update():
 def replan():
     programs()
     checkout("editor", 'needs = ["parser"]')
-    parser = checkout("parser")
+    parser = checkout("parser", 'after = "scoop"')
     ENV["RED"] = "editor"
     original = cli("plan", "editor", "parser")
     first = cli("run", original["id"], code=1)
@@ -1375,6 +1451,7 @@ def replan():
     next_plan = cli("plan", "editor", "parser")
     assert next_plan["order"] == ["editor"], next_plan
     [prereq, consumer] = next_plan["repositories"]
+    assert "after" not in prereq
     assert prereq["from"] == prereq["to"] == "1.9.10" and "published" in prereq["reason"]
     assert not consumer["reason"]
     assert cli("plan", "parser@1.9.10", "editor")["order"] == ["editor"]
@@ -1401,6 +1478,7 @@ def replan():
     assert len(calls(["gh", "workflow", "run"])) == 2
     steps = (HOME / "steps").read_text()
     assert steps.count("gate parser") == 1 and steps.count("brew install parser") == 2
+    assert steps.count("scoop parser") == 1
     assert steps.rindex("brew --prefix parser") < steps.rindex("gate editor")
 
 

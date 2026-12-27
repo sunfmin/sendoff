@@ -121,6 +121,10 @@ async fn Job::recover_stamp(self : Job, why : String) -> String {
 ///|
 async fn Job::perform(self : Job) -> Unit {
   let e = self.entry
+  if self.progress().state == "done" {
+    self.complete()
+    return
+  }
   if self.progress().step == "retiring" {
     self.retire()
     return
