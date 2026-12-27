@@ -1,0 +1,70 @@
+{
+  "tree": "0149c8af03d7db754821874490ac6ddf26e41b95+d1fba762150c532c",
+  "picker": "claude-code:a8c0b06d71b78bdcc:claude-opus-5-6",
+  "author": "codex:ringmaster-54:gpt-6.3-astra",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "driver/batch.mbt:130:38: replace && with || in Job::validate [m-e51e6202478be484]",
+        "why": "After an interrupted push, a rival's tag on the same commit would pass as ours on the rerun. The race test voids the loser inside claim and never reruns one through validate.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/batch.mbt:178:8: replace p.state != \"done\" && p.state != \"refused\" with true in void_plan [m-e785cdf4da42725d]",
+        "why": "A repository that is done or refused must keep its state when a later one voids the batch. Every void test holds only unfinished entries.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/batch.mbt:121:31: replace && with || in Job::validate [m-f4f19c2f795e1123]",
+        "why": "A repository whose visibility changed after the plan was confirmed must void it. No test changes PRIVATE between plan and run.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/prepare.mbt:72:6: replace tree.head == p.commit with true in Job::undo_stamp [m-ae5f3371fbe78d98]",
+        "why": "A kill after update-ref but before the step is recorded leaves HEAD already at the parent. The rerun must accept that; the rollback test only pauses before update-ref.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/prepare.mbt:61:49: replace && with || in Job::at_parent_tree [m-eaafff5a15b3a13a]",
+        "why": "Resuming a rollback must refuse to move the branch over someone's edits to tracked files. No test edits a file between the kill and the rerun.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/publish.mbt:18:6: replace e.config.publish == \"self\" with false in Job::dispatch [m-fee8a06ea7a966e1]",
+        "why": "This is the last check that a self publisher runs from the tagged, clean commit, after a build that may have dirtied the tree. The drift test is stopped by the earlier check in perform.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/publish.mbt:136:6: replace p.step == \"publish_failed\" && !@release.formula_matches(seen.formula, e.target) with false in Job::publish [m-ca95b6cd316a5a1a]",
+        "why": "A rerun after a kill between recording publish_failed and cleanup must finish the cleanup. No test interrupts there, and the partial case only asserts that the rerun is not ok.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/publish.mbt:149:67: replace == with != in Job::publish [m-e2ef3b4dba4eefe9]",
+        "why": "This decides whether source evidence holds a first publication: it must stop a self publisher from publishing twice and must not stop the tap. The gh stand-in shows source evidence only after a tap run exists.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "release/progress.mbt:24:15: replace self.reason == \"\" || self.current() with true in Entry::initial [m-0b1b497c6f004eaa]",
+        "why": "A refused entry must start as refused, or run validates it, finds no owner and voids the whole batch. No test runs a plan that holds a refused entry.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/tag.mbt:42:16: replace p.tag_object == \"\" with true in Job::claim [m-d7335c6567530446]",
+        "why": "A rerun must push the recorded tag object again, or an earlier push that lands late becomes a stranger's tag. The rejected-push rerun never compares tag objects.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 3299
+}
