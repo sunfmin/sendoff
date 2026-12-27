@@ -7,3 +7,4 @@
 - The rest of an old release script is deleted as its repository moves over, so the sequence never has two homes. One repository moves first and is released once for real. The others follow in batches, and `tide-cli`'s template last.
 - Refresh the local tap with `brew update` before `brew upgrade`. A failed update stops the upgrade.
 - An unchanged prerequisite with a published version and matching tap formula satisfies the plan. Verify its installation before the dependent runs.
+- The offline build needs no credentials, so `check` and `run` can report its own error. They keep up to ten lines from the last 2 KiB of stderr on failure. The fix in `check` gives the command for full output.

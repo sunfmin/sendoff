@@ -130,6 +130,8 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Read the local file and execute its build in the checkout with a temporary output directory. Use a trusted checkout with dependencies already present. This command uses no store, git remote, publisher, signing key or network service. A broken contract exits {const:failed} with a fault and its fix.
           #|
+          #|On build failure, the fault includes the end of the build's stderr and the command to repeat it with full output. A release run saves the same diagnostic in its reason. Keep credentials out of the offline build.
+          #|
           #|`{"repo":"parser","version":"2.0.0","archs":"arm64","publish":"tap","needs":[],"ok":true}`
         ),
         args=[

@@ -352,3 +352,9 @@ name = "unchanged-prerequisite"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:9"
 says = "An unchanged prerequisite with a published version and matching tap formula satisfies the plan. Verify its installation before the dependent runs."
 check = ["test replanning a partial batch verifies an unchanged published prerequisite without releasing it twice","test an unpublished tag is neither a release base nor a satisfied prerequisite"]
+
+[[promise]]
+name = "build-diagnostic"
+source = "docs/adr/0003-each-repository-names-what-it-needs.md:10"
+says = "They keep up to ten lines from the last 2 KiB of stderr on failure. The fix in `check` gives the command for full output."
+check = ["test check and run keep the end of a failing build's stderr and check gives the replay command"]

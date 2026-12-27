@@ -56,7 +56,15 @@ async fn check(dir : String, tag : String?) -> @release.Answer {
   }
   @scratch.with_dir("check", async fn(out) {
     build(dir, repo, config, version, out)
-  })
+  }) catch {
+    Problem(why) =>
+      return @release.refuse(
+        Contract,
+        why,
+        fix="For full output in the checkout, run CARGO_NET_OFFLINE=true GIT_ALLOW_PROTOCOL=file \{script} build v\{version} \"$(mktemp -d)\"",
+      )
+    error => raise error
+  }
   @release.answer({
     "repo": Json::string(repo),
     "version": Json::string(version),
@@ -80,9 +88,16 @@ async fn build(
     "\{dir}/\{script}",
     ["build", "v\{version}", out],
     stdout=Discard,
+    stderr=Collect,
     env={ "CARGO_NET_OFFLINE": "true", "GIT_ALLOW_PROTOCOL": "file" },
   )
-  guard ran.exit_code == 0 else { raise Problem("\{script} build failed") }
+  guard ran.exit_code == 0 else {
+    let log = ran.stderr_binary()
+    let text = @utf8.decode_lossy(log[(log.length() - 2048).max(0):])
+    let lines = text.trim_end(chars="\r\n").split("\n").to_array()
+    let tail = lines[(lines.length() - 10).max(0):].join("\n")
+    raise Problem("\{script} build failed\n\{tail}".trim_end().to_owned())
+  }
   let binary = "\{out}/\{repo}"
   guard regular(binary) && @fs.can_execute(binary) else {
     raise Problem("build did not leave an executable \{repo}")

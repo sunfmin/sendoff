@@ -1,6 +1,6 @@
 ///|
-/// Only messages written here are carried to the answer or SQLite. Program
-/// errors can contain URLs, headers, output from the gate or signing tools.
+/// Only the offline build may include stderr in the answer or SQLite.
+/// Other programs can print URLs, headers, gate logs or signing details.
 priv suberror Problem {
   Problem(String)
 }

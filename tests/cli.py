@@ -167,7 +167,11 @@ fi
 test "$1" = build
 test "$CARGO_NET_OFFLINE" = true
 if [ "${DIRTY_BUILD:-}" = "$name" ]; then echo change > changed; fi
-test "${BROKEN:-}" != build || { echo private-diagnostic >&2; exit 1; }
+if [ "${BROKEN:-}" = build ]; then
+    echo private-diagnostic
+    echo "${BUILD_ERROR:-}" >&2
+    exit 1
+fi
 version=${2#v}
 mkdir -p "$3"
 echo '#!/bin/sh' > "$3/$name"
@@ -217,6 +221,25 @@ def offline():
     (path / "sendoff.toml").unlink()
     assert "sendoff.toml" in cli("check", cwd=path, code=1)["error"]
     assert not (HOME / "data").exists() and not (HOME / "calls").exists()
+
+
+def build_error():
+    programs()
+    path = checkout("example")
+    tail = "checking --version\nexpected 1.9.10, got 1.9.10+dev"
+    ENV.update(BROKEN="build", BUILD_ERROR="early\n" + "progress\n" * 10 + tail)
+    args = ("check", "--tag", "v1.9.10")
+    fault = cli(*args, cwd=path, code=1)["faults"][0]
+    assert fault["message"].splitlines()[1:] == ["progress"] * 8 + tail.splitlines(), fault
+    assert 'packaging/release.sh build v1.9.10 "$(mktemp -d)"' in fault["fix"], fault
+    words = cli(*args, cwd=path, code=1, words=True)
+    assert all(line in words for line in tail.splitlines()) and fault["fix"] in words, words
+    ENV["BUILD_ERROR"] = "x" * 8000 + "\n" + tail
+    plan_id = cli("plan", "example")["id"]
+    [row] = cli("run", plan_id, code=1)["repositories"]
+    assert row["step"] == "build" and row["reason"].endswith(tail), row
+    assert len(row["reason"].split("\n", 1)[1]) == 2047 and "private-diagnostic" not in str(row)
+    assert cli("status", plan_id)["repositories"] == [row] and not tagged(path)
 
 
 def git(path, *args):

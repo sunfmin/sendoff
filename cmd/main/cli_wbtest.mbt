@@ -43,6 +43,11 @@ async test "the gate checks the actual offline build and refuses a broken formul
 }
 
 ///|
+async test "check and run keep the end of a failing build's stderr and check gives the replay command" {
+  scenario("build_error")
+}
+
+///|
 async test "a saved plan lists numeric ranges and gates in dependency order" {
   scenario("plan")
 }
