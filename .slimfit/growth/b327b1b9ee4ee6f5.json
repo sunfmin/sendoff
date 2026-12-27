@@ -1,0 +1,9 @@
+{
+  "tree": "091f609c4dbb2d83433832da481fc1a6723ac506+d1fba762150c532c",
+  "lines": 90,
+  "serves": "A last step of a repository's own after its release (a Scoop bucket update) that nobody must remember, and issue #1: a failed build says why",
+  "considered": "A second publisher path for the step, a plug-in list, and carrying the stderr of every program. It reuses run_script, require_script and the saved progress instead, and only the offline build's stderr is carried",
+  "reviewer": "claude-code:19169a2d:claude-opus-5-6",
+  "author": "codex:ringmaster-72:gpt-6.3-astra",
+  "as_is": "The added lines are the key's parsing, one obligation saved before the call, its limit and reason, and the bounded build log. Nothing beside them does the same, and self publishing now shares the script and checkout checks"
+}

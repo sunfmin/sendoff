@@ -1,0 +1,82 @@
+{
+  "tree": "091f609c4dbb2d83433832da481fc1a6723ac506+d1fba762150c532c",
+  "picker": "claude-code:19169a2d:claude-opus-5-6",
+  "author": "codex:ringmaster-72:gpt-6.3-astra",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "driver/batch.mbt:230:20: replace || with && in execute [m-b05ff9f3bf50a06c]",
+        "why": "A finished release would be run again when its plan is resumed, repeating a published release.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/build.mbt:94:23: replace == with != in build [m-ee76403a25b2c67e]",
+        "why": "A good build would be refused and a failed one accepted for release.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/build.mbt:96:53: replace - with + in build [m-f6b00b8793b83bae]",
+        "why": "The end of the build stderr, which holds the reason, would be cut off the answer.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/install.mbt:127:28: replace && with || in Job::complete [m-c293e14af9c68958]",
+        "why": "An unchanged prerequisite would run its last step again, or a repository without one would owe it.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "driver/install.mbt:134:47: replace * with / in Job::complete [m-2a0b44ec3f569674]",
+        "why": "The step limit would be far too short and every Scoop update would time out.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/install.mbt:147:8: replace reason != \"\" with false in Job::complete [m-8c42fbab2fce8c17]",
+        "why": "A failed last step would be recorded as done, so nobody would learn that Scoop is stale.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/prepare.mbt:124:6: replace self.progress().state == \"done\" with false in Job::perform [m-16e4e6dc25fc3bde]",
+        "why": "Resuming an owed step would go through tagging and publishing a public version again.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/publish.mbt:8:6: replace e.config.publish == \"self\" with false in Job::require_new_version [m-8cb695def598885d]",
+        "why": "A self publisher would run its publish script from another commit than the released one.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/publish.mbt:17:17: replace && with || in Job::require_script [m-1aedce3e85cc2cd3]",
+        "why": "The step would run a dirty or changed script with the release credentials of the host.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "release/plan.mbt:151:8: replace e.reason == \"\" && e.config.after is Some(name) with false in Plan::preview [m-d1e8e523047168a4]",
+        "why": "The owner would confirm a plan that does not name the step it will run.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "release/config.mbt:116:49: replace && with || in config [m-05d441d63589f31e]",
+        "why": "The file could name build, publish or a word with other characters as the step.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "release/progress.mbt:24:24: replace && with || in Progress::finished [m-6fbffb8c66ce55e9]",
+        "why": "A release that still owes its step would count as finished and be skipped on resume.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 113
+}
