@@ -72,7 +72,7 @@ async fn Job::claim(self : Job, work : String) -> Unit {
     }
     raise Problem(why)
   }
-  guard tag.object == oid && tag.commit == p.commit && remote.head == p.commit else {
+  guard tag.object == oid && tag.commit == p.commit else {
     raise Moved(
       "\{e.repo}: another push won at \{tag.commit}, leaving its tag alone",
     )

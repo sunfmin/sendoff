@@ -61,22 +61,6 @@ fn Entry::row(self : Entry, entries : FixedArray[Entry]) -> FixedArray[Bool] {
 }
 
 ///|
-/// After installation, every dependency inside the batch must have passed
-/// the local version check. External prerequisites belong to the gate.
-pub fn Entry::blocker(
-  self : Entry,
-  entries : FixedArray[Entry],
-  ready : FixedArray[Bool],
-) -> String? {
-  let i = @policy.blocked_by(self.row(entries), ready)
-  if i < 0 {
-    None
-  } else {
-    Some(entries[i].repo)
-  }
-}
-
-///|
 /// Stable topological sort. Follow the unsatisfied edges after a stall so
 /// a dependent of a cycle can see exactly which repositories form it.
 pub fn order(root : String, input : Array[Entry]) -> Plan {

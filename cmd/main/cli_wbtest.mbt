@@ -143,7 +143,7 @@ async test "the pre-push and receive-pack checks preserve a replacement even dur
 }
 
 ///|
-async test "a completed row reads live facts again and repairs this installation without republishing" {
+async test "a completed repository is skipped while its dependent resumes after a later push" {
   scenario("refresh")
 }
 
@@ -225,4 +225,14 @@ async test "a source run or archive protects its tag without spending the tap ru
 ///|
 async test "a red mirror after publication warns and still verifies and installs the approved version" {
   scenario("mirror")
+}
+
+///|
+async test "later pushes leave the locked release intact and cannot strand a failed tag" {
+  scenario("tagged_drift")
+}
+
+///|
+async test "a tagged self publisher cannot execute unreviewed code after a restart" {
+  scenario("publisher_drift")
 }

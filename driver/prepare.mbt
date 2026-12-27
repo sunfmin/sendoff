@@ -71,7 +71,7 @@ async fn Job::perform(self : Job) -> Unit {
     self.record({ ..self.progress(), commit, })
   }
   let commit = self.progress().commit
-  if tree.head != commit {
+  if tree.head != commit && tree.origin.tag(e.target) is None {
     self.validate() |> ignore
     git(self.dir, ["merge", "--ff-only", "--no-edit", "--no-autostash", commit])
     |> ignore
@@ -94,6 +94,9 @@ async fn Job::perform(self : Job) -> Unit {
   @scratch.with_dir("build", async fn(work) {
     let p = self.progress()
     if p.tag_object == "" || (p.attempts == 0 && e.config.publish == "self") {
+      if e.config.publish == "self" {
+        self.require_publisher()
+      }
       self.step("build")
       build(self.dir, e.repo, e.config, e.target, "\{work}/out")
     }

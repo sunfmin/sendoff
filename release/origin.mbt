@@ -70,12 +70,9 @@ pub fn Origin::tag(self : Origin, version : String) -> Tag? {
 }
 
 ///|
-pub fn Origin::latest(self : Origin, except~ : String = "") -> Tag {
+pub fn Origin::latest(self : Origin) -> Tag {
   let mut best : Tag = { version: "", object: "", commit: "", }
   for tag in self.tags {
-    if tag.version == except {
-      continue
-    }
     if best.version == "" ||
       @policy.version(tag.version)
       .unwrap()

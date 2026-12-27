@@ -113,8 +113,8 @@ check = ["test a failing gate is on the exact version commit and prevents every 
 [[promise]]
 name = "stale-plan"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:7"
-says = "When a repository moved since, the plan is void and says what moved."
-check = ["test a moved checkout voids confirmation before any gate or push","test a change to any confirmed fact voids the plan","test a missing or edited contract voids a confirmed plan before any gate","test gate and build changes to the reviewed tree invalidate the batch before its first push"]
+says = "If an untagged repository has moved, the plan is void and says what moved."
+check = ["test a moved checkout voids confirmation before any gate or push","test a missing or edited contract voids a confirmed plan before any gate","test gate and build changes to the reviewed tree invalidate the batch before its first push"]
 
 [[promise]]
 name = "no-automatic-release"
@@ -204,7 +204,7 @@ check = ["test elapsed time survives restarts and an override cannot extend a ru
 name = "fresh-evidence"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:8"
 says = "What happened is read again from origin, the tap and the workflow's runs."
-check = ["test a restarted publisher waits for a delayed formula without repeating a public upload","test a completed row reads live facts again and repairs this installation without republishing","test a lost dispatch reply and transient reads never select the previous run or issue a second request","test even a red run preserves a public version, an active source run and uncertain visibility"]
+check = ["test a restarted publisher waits for a delayed formula without repeating a public upload","test a completed repository is skipped while its dependent resumes after a later push","test a lost dispatch reply and transient reads never select the previous run or issue a second request","test even a red run preserves a public version, an active source run and uncertain visibility"]
 
 [[promise]]
 name = "continue-batch"
@@ -228,13 +228,13 @@ check = ["test the reviewed contract must be tracked and origin must have one de
 name = "dependency-order"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:3"
 says = "`sendoff` computes the order from these. There is no central list to keep in step."
-check = ["test a saved plan lists numeric ranges and gates in dependency order","test plan names each refusal, the conflicting commit and the cycle without writing to origin","test only verified prerequisites unblock a repository","test a position requires every dependency to precede it and none to be refused","test every scheduled tool follows all dependencies across all three-tool graphs","test one tool with only build goes first while unmigrated tools stay untouched"]
+check = ["test a saved plan lists numeric ranges and gates in dependency order","test plan names each refusal, the conflicting commit and the cycle without writing to origin","test a release failure blocks only its dependents until the new local command answers with its version","test a position requires every dependency to precede it and none to be refused","test every scheduled tool follows all dependencies across all three-tool graphs","test one tool with only build goes first while unmigrated tools stay untouched"]
 
 [[promise]]
 name = "verify-before-dependents"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:4"
 says = "A new version is installed on this machine and its `--version` checked before what depends on it is released."
-check = ["test a release failure blocks only its dependents until the new local command answers with its version","test a completed row reads live facts again and repairs this installation without republishing","test bad formula, archive, architecture, signature, download and brew failures never roll back a release"]
+check = ["test a release failure blocks only its dependents until the new local command answers with its version","test a completed repository is skipped while its dependent resumes after a later push","test bad formula, archive, architecture, signature, download and brew failures never roll back a release"]
 
 [[promise]]
 name = "one-machine"
@@ -278,3 +278,9 @@ name = "post-publication-warning"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:10"
 says = "A failed tap workflow with a public release and a matching formula is a warning. Verification and installation still have to pass."
 check = ["test a red mirror after publication warns and still verifies and installs the approved version","test even a red run preserves a public version, an active source run and uncertain visibility","test bad formula, archive, architecture, signature, download and brew failures never roll back a release"]
+
+[[promise]]
+name = "locked-repository"
+source = "docs/adr/0001-a-plan-the-owner-confirms.md:10"
+says = "Completed repositories are skipped. After a tag push, the repository identity and tag object lock the release. Later commits cannot prevent cleanup of a failed version."
+check = ["test later pushes leave the locked release intact and cannot strand a failed tag","test a tagged self publisher cannot execute unreviewed code after a restart","test a completed repository is skipped while its dependent resumes after a later push","test the pre-push and receive-pack checks preserve a replacement even during cleanup"]

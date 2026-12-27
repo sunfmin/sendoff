@@ -723,24 +723,21 @@ done
 def refresh():
     programs()
     path = checkout("tool")
-    plan_id = cli("plan", "tool")["id"]
-    initial = cli("run", plan_id)
-    oid = git(remote(path), "rev-parse", "v1.9.10")
-    (HOME / "installed/tool").unlink()
-    (BIN / "tool").unlink()
-    reads = len(calls(["gh", "run", "list"]))
-    assert cli("run", plan_id)["ok"]
-    assert (HOME / "installed/tool").read_text() == "1.9.10"
-    assert len(calls(["gh", "run", "list"])) > reads
-    executable(BIN / "tool", "echo tool 0.1.0")
-    row = cli("run", plan_id, code=1)["repositories"][0]
-    assert "--version" in row["reason"], row
-    executable(BIN / "tool", "echo tool 1.9.10")
-    assert cli("run", plan_id)["repositories"] == initial["repositories"]
-    assert len(calls(["gh", "workflow", "run"])) == len(calls(["gh", "release", "edit"])) == 1
-    assert git(remote(path), "rev-parse", "v1.9.10") == oid
-    steps = (HOME / "steps").read_text()
-    assert steps.count("gate tool") == 1 and steps.count("brew install tool") == 2, steps
+    checkout("consumer", 'needs = ["tool"]')
+    ENV["RED"] = "consumer"
+    plan_id = cli("plan", "consumer", "tool")["id"]
+    initial = cli("run", plan_id, code=1)
+    assert initial["repositories"][0]["state"] == "done"
+    commit(path, "Later work")
+    sync(path)
+    (path / "sendoff.toml").unlink()
+    del ENV["RED"]
+    finished = cli("run", plan_id)
+    assert finished["ok"] and finished["repositories"][0] == initial["repositories"][0]
+    reads = (HOME / "calls").read_text()
+    assert not cli("run", plan_id)["changed"]
+    assert (HOME / "calls").read_text() == reads
+    assert len(calls(["gh", "workflow", "run"])) == 2
 
 
 def batch():
@@ -1032,6 +1029,47 @@ def mirror():
     assert steps.index("verified") < steps.index("brew install tool"), steps
     assert (HOME / "installed/tool").read_text() == "1.9.10"
     assert published("tool")["body"] == "Improve help"
+
+
+def tagged_drift():
+    programs()
+    pause_points()
+    for name, point, step, code in [("locked", "tagged", "tag", 0),
+                                    ("dead", "dispatch", "dispatch", 1)]:
+        path = checkout(name)
+        push_points(path)
+        head = git(path, "rev-parse", "HEAD")
+        plan_id = cli("plan", name)["id"]
+        interrupt(plan_id, point, step)
+        later = commit(path, "Later work")
+        sync(path)
+        ENV["MODE"] = "code" if code else "success"
+        row = cli("run", plan_id, code=code)["repositories"][0]
+        assert row["step"] == ("retired" if code else "installed"), row
+        assert tagged(path) == (not code), row
+        assert git(path, "rev-parse", "HEAD") == git(remote(path), "rev-parse", "HEAD") == later
+        if not code:
+            assert git(remote(path), "rev-parse", "v1.9.10^{}") == head
+        nxt = cli("plan", name)["repositories"][0]
+        assert nxt["from"] == ("1.9.9" if code else "1.9.10"), nxt
+        assert len(nxt["commits"]) == (2 if code else 1), nxt
+    assert len(calls(["gh", "workflow", "run"])) == 2
+
+
+def publisher_drift():
+    programs()
+    pause_points()
+    path = checkout("tool", 'publish = "self"')
+    push_points(path)
+    plan_id = cli("plan", "tool")["id"]
+    interrupt(plan_id, "tagged", "tag")
+    tagged_head = git(path, "rev-parse", "HEAD")
+    executable(path / "packaging/release.sh", 'echo wrong >> "$HOME/steps"')
+    commit(path, "Another version")
+    sync(path)
+    row = cli("run", plan_id, code=1)["repositories"][0]
+    assert row["state"] == "failed" and tagged_head in row["reason"], row
+    assert "wrong" not in (HOME / "steps").read_text() and tagged(path)
 
 
 if __name__ == "__main__":

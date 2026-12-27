@@ -102,11 +102,7 @@ async fn Job::follow(self : Job) -> Unit {
       },
       no_wait=true,
     )
-    if self.progress().step == "installed" {
-      self.refresh()
-    } else {
-      self.perform()
-    }
+    self.perform()
   })
 }
 
@@ -121,48 +117,50 @@ async fn Job::validate(self : Job) -> Checkout {
   let p = self.progress()
   let tree = checkout(self.batch.plan.root, e.repo)
   let remote = tree.origin
-  let base = remote.latest(except=e.target)
-  let tag = remote.tag(e.target)
-  let expected = if p.commit == "" { e.head } else { p.commit }
-  let resuming_version = p.step == "version" && tree.head == e.head
-  let own_tag = tag is Some(t) &&
-    t.object == p.tag_object &&
-    t.commit == expected
+  guard tree.owner == e.owner && tree.private_repo == e.private_repo else {
+    raise Moved("\{e.repo}: origin identity or visibility changed")
+  }
+  // Once the lock exists it fixes the release commit. Later work on
+  // the default branch cannot invalidate publication or prevent cleanup.
+  if remote.tag(e.target) is Some(tag) {
+    guard tag.object == p.tag_object && tag.commit == p.commit else {
+      raise Moved(
+        "\{e.repo}: origin's \{e.tag()} is held at \{tag.commit} by another release",
+      )
+    }
+    return tree
+  }
+  if p.step == "retiring" {
+    return tree
+  }
+  guard p.attempts == 0 else {
+    raise Moved("\{e.repo}: origin lost \{e.tag()}")
+  }
   let config = tracked_contract(tree.dir) catch {
     Problem(why) => raise Moved("\{e.repo}: \{why}")
     error => raise error
   }
-  let change = @policy.drift(
-    identity=tree.owner == e.owner &&
-      tree.private_repo == e.private_repo &&
-      config == e.config,
-    branch=tree.branch == e.branch && remote.branch == e.branch,
-    clean=!tree.dirty,
-    head=tree.head == expected || resuming_version,
-    origin=if own_tag {
-      remote.head == expected
-    } else {
-      remote.head == e.head || (p.tag_object != "" && remote.head == expected)
-    },
-    tag=own_tag || (tag is None && (p.attempts == 0 || p.step == "retiring")),
-    history=base.version == e.previous && base.commit == e.base,
-  )
-  let why = match change {
-    Stable => return tree
-    Repository => "origin identity, visibility or sendoff.toml changed"
-    Branch => "branch changed, expected \{e.branch}"
-    Dirty => "checkout is dirty"
-    Head => "HEAD moved from \{expected} to \{tree.head}"
-    Origin => "origin/\{e.branch} moved to \{remote.head}"
-    Tag =>
-      match tag {
-        None => "origin lost v\{e.target}"
-        Some(t) =>
-          "origin's v\{e.target} is held at \{t.commit} by another release"
-      }
-    History => "base tag changed to v\{base.version} at \{base.commit}"
+  guard config == e.config else {
+    raise Moved("\{e.repo}: sendoff.toml changed")
   }
-  raise Moved("\{e.repo}: \{why}")
+  guard tree.branch == e.branch && remote.branch == e.branch else {
+    raise Moved("\{e.repo}: branch changed, expected \{e.branch}")
+  }
+  guard !tree.dirty else { raise Moved("\{e.repo}: checkout is dirty") }
+  let expected = if p.commit == "" { e.head } else { p.commit }
+  guard tree.head == expected || (p.step == "version" && tree.head == e.head) else {
+    raise Moved("\{e.repo}: HEAD moved from \{expected} to \{tree.head}")
+  }
+  guard remote.head == e.head || (p.tag_object != "" && remote.head == expected) else {
+    raise Moved("\{e.repo}: origin/\{e.branch} moved to \{remote.head}")
+  }
+  let base = remote.latest()
+  guard base.version == e.previous && base.commit == e.base else {
+    raise Moved(
+      "\{e.repo}: base tag changed to v\{base.version} at \{base.commit}",
+    )
+  }
+  tree
 }
 
 ///|
@@ -196,17 +194,14 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
       return report()
     }
   }
-  let ready = FixedArray::make(jobs.length(), false)
   let unavailable = FixedArray::make(jobs.length(), false)
   for job in jobs {
-    if job.progress().state == "refused" || job.progress().step == "retired" {
+    if job.progress().state is ("refused" | "done") ||
+      job.progress().step == "retired" {
       continue
     }
     try job.validate() |> ignore catch {
       Moved(why) => {
-        if job.progress().state == "done" {
-          job.record({ ..job.progress(), state: "void", reason: why, })
-        }
         void_plan(jobs, why)
         return report()
       }
@@ -222,17 +217,21 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
   }
   for i, job in jobs {
     let p = job.progress()
-    if p.state == "refused" || p.step == "retired" || unavailable[i] {
+    if p.state is ("refused" | "done") || p.step == "retired" || unavailable[i] {
       continue
     }
-    if p.step != "installed" && job.entry.blocker(entries, ready) is Some(name) {
+    if jobs
+      .iter()
+      .find_first(other => {
+        job.entry.config.needs.contains(other.entry.repo) &&
+        other.progress().state != "done"
+      })
+      is Some(blocker) {
+      let name = blocker.entry.repo
       job.record({ ..p, state: "blocked", reason: "waiting for \{name}", })
       continue
     }
-    try {
-      job.follow()
-      ready[i] = job.progress().state == "done"
-    } catch {
+    job.follow() catch {
       Moved(why) => {
         void_plan(jobs, why)
         break
