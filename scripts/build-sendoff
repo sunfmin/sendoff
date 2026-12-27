@@ -1,0 +1,11 @@
+#!/bin/sh
+# Build the development CLI with the repository's current version stamp.
+set -eu
+cd "$(dirname "$0")/.."
+. scripts/moon-path
+unset RELEASE_VERSION
+sh scripts/version.sh moon.mod cmd/sendoff/version.mbt
+moon build --target native cmd/sendoff >&2
+mkdir -p _build/bin
+cp _build/native/debug/build/cmd/sendoff/sendoff.exe _build/bin/sendoff
+_build/bin/sendoff --version
