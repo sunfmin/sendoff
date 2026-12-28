@@ -9,17 +9,17 @@ fn lock_dir() -> String raise {
 }
 
 ///|
-/// True means this plan can change the tool. Two gates can use the same
-/// external prerequisite, but neither can race a change to its installation.
-fn reservations(plan : @release.Plan) -> Map[String, Bool] {
+/// Match names even on case-insensitive checkouts. Keep the spelling of
+/// the released tool for Busy. None means shared use by an external need.
+fn reservations(plan : @release.Plan) -> Map[String, String?] {
   let names = Map([])
   for entry in plan.repositories {
     for need in entry.config.needs {
-      names[need.to_lower()] = false
+      names[need.to_lower()] = None
     }
   }
   for entry in plan.repositories {
-    names[entry.repo.to_lower()] = true
+    names[entry.repo.to_lower()] = Some(entry.repo)
   }
   names
 }
@@ -48,19 +48,22 @@ async fn reserve(batch : @release.Batch) -> Result[@fs.File, @release.Answer] {
       @fs.remove(path)
       continue
     }
-    let held : Map[String, Bool] = @json.from_json(
+    let held : Map[String, String?] = @json.from_json(
       @json.parse(file.text.read_all()),
     )
-    for repo, writes in wanted {
-      if held.get(repo) is Some(changing) && (writes || changing) {
-        return Err(
-          @release.refuse(
-            Busy,
-            "\{repo} is in use by plan \{holder}",
-            fix="check sendoff status \{holder} and retry when it finishes",
-          ),
-        )
+    for name, requested in wanted {
+      guard held.get(name) is Some(active) else { continue }
+      let repo = match (active, requested) {
+        (None, None) => continue
+        (Some(repo), _) | (_, Some(repo)) => repo
       }
+      return Err(
+        @release.refuse(
+          Busy,
+          "\{repo} is in use by plan \{holder}",
+          fix="check sendoff status \{holder} in its store and retry when it finishes",
+        ),
+      )
     }
   }
   guard @release.name_ok(batch.id) else { raise Problem("invalid plan id") }

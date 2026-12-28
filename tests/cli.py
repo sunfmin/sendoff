@@ -1124,10 +1124,10 @@ def reservations():
     pause_points()
     tool, parent = stamped_tool()
     free = checkout("free")
-    checkout("consumer", 'needs = ["tool"]')
+    checkout("ConsumerKit", 'needs = ["tool"]\npublish = "self"')
     owner = cli("plan", "tool")["id"]
     contender = cli("plan", "free", "tool")["id"]
-    consumer = cli("plan", "consumer")["id"]
+    consumer = cli("plan", "ConsumerKit")["id"]
     other = ("--db", str(HOME / "other.db"))
     another = cli(*other, "plan", "tool")["id"]
     old = Path(ENV["SENDOFF_DB"] + ".run.lock")
@@ -1166,6 +1166,7 @@ def reservations():
     try:
         await_pause(proc)
         busy(another, "tool", consumer, *other)
+        busy(consumer, "ConsumerKit", consumer)
     finally:
         (HOME / "go").touch()
         out, err = proc.communicate(timeout=30)
