@@ -127,6 +127,16 @@ def interrupt(plan_id, point, expected, sig=signal.SIGKILL, state="running"):
     await_resume(HOME)
 
 
+def await_status(proc, plan_id, timeout, reached, *args):
+    until = time.monotonic() + timeout
+    while True:
+        rows = cli(*args, "status", plan_id)["repositories"]
+        if reached(rows):
+            return rows
+        assert proc.poll() is None and time.monotonic() < until, rows
+        time.sleep(.03)
+
+
 def await_resume(home):
     until = time.monotonic() + 10
     while not (home / "resumed").exists():
@@ -1053,13 +1063,7 @@ def parallel_rollback():
     try:
         await_pause(proc, HOME / "tool")
         assert git(tool, "rev-parse", "HEAD") != parent
-        until = time.monotonic() + 15
-        while True:
-            rows = cli("status", plan_id)["repositories"]
-            if rows[1]["state"] == "void":
-                break
-            assert proc.poll() is None and time.monotonic() < until, rows
-            time.sleep(.03)
+        rows = await_status(proc, plan_id, 15, lambda rows: rows[1]["state"] == "void")
         assert rows[0]["step"] == "build" and "dirty" in rows[1]["reason"], rows
     finally:
         resume_tool("tool")
@@ -1189,13 +1193,7 @@ def brew_race():
         await_pause(first)
         second = start(b, "", dict(ENV, SENDOFF_DB=other[1]))
         procs.append(second)
-        until = time.monotonic() + 30
-        while True:
-            [row] = cli(*other, "status", b)["repositories"]
-            if row["step"] == "waiting for Homebrew":
-                break
-            assert second.poll() is None and time.monotonic() < until, row
-            time.sleep(.03)
+        await_status(second, b, 30, lambda rows: rows[0]["step"] == "waiting for Homebrew", *other)
         assert published("second")["version"] == "1.9.10"
         assert "brew list second" not in (HOME / "steps").read_text()
     finally:
@@ -1217,14 +1215,8 @@ def batch_brew():
     plan_id = cli("plan", *names)["id"]
     proc = start(plan_id, "install")
     try:
-        until = time.monotonic() + 20
-        while True:
-            rows = cli("status", plan_id)["repositories"]
-            waiting = [r["repo"] for r in rows if r["step"] == "waiting for Homebrew"]
-            if waiting:
-                break
-            assert proc.poll() is None and time.monotonic() < until, rows
-            time.sleep(.03)
+        blocked = lambda rows: [r["repo"] for r in rows if r["step"] == "waiting for Homebrew"]
+        waiting = blocked(await_status(proc, plan_id, 20, blocked))
         [held] = set(names) - set(waiting)
         await_pause(proc, HOME / held)
         assert "brew list " + waiting[0] not in (HOME / "steps").read_text()

@@ -187,7 +187,8 @@ fn Job::require_valid_plan(self : Job) -> Unit raise Moved {
 ///|
 /// A sibling can already have pushed while this checkout moved. Reconcile
 /// its recorded tag with origin so it can still finish or clean up.
-async fn void_plan(jobs : FixedArray[Job], why : String) -> Unit {
+async fn void_plan(batch : @release.Batch, jobs : FixedArray[Job]) -> Unit {
+  guard invalidation(batch) is Some(why) else { return }
   for job in jobs {
     let p = job.progress()
     if !(p.state is ("done" | "refused" | "void")) && p.tag_object == "" {
@@ -210,9 +211,7 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
   })
   let before = batch.progress.copy()
   // Finish a killed invalidation before starting any more work.
-  if invalidation(batch) is Some(why) {
-    void_plan(jobs, why)
-  }
+  void_plan(batch, jobs)
   let unavailable = FixedArray::make(jobs.length(), false)
   for job in jobs {
     if job.progress().state is ("refused" | "done" | "void") ||
@@ -222,7 +221,7 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     try job.validate() |> ignore catch {
       Moved(why) => {
         job.invalidate(why)
-        void_plan(jobs, job.progress().reason)
+        void_plan(batch, jobs)
       }
       error => {
         let why = match error {
@@ -268,9 +267,7 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     }
   })
   // Each task owns just its row. Finish invalidation after all writers join.
-  if invalidation(batch) is Some(why) {
-    void_plan(jobs, why)
-  }
+  void_plan(batch, jobs)
   batch.report(run=true, preview=false, changed=before != batch.progress)
 }
 

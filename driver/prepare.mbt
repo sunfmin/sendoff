@@ -160,7 +160,22 @@ async fn Job::perform(self : Job) -> Unit {
     self.complete()
     return
   }
-  self.release(tagged)
+  @scratch.with_dir("build", async fn(work) {
+    let p = self.progress()
+    let rebuild = p.attempts == 0 &&
+      e.config.publish == "self" &&
+      (!tagged || !@release.formula_matches(tap_formula(self.dir, e), e.target))
+    if p.tag_object == "" || rebuild {
+      self.require_new_version(tagged~)
+      self.step("build")
+      build(self.dir, e.repo, e.config, e.target, "\{work}/out")
+    }
+    self.claim(work)
+    self.publish(work)
+    self.verify(work)
+    self.install()
+    self.complete()
+  })
 }
 
 ///|
@@ -210,25 +225,4 @@ async fn Job::prepare(self : Job) -> Bool {
     self.record({ ..self.progress(), passed: commit, })
   }
   tagged
-}
-
-///|
-async fn Job::release(self : Job, tagged : Bool) -> Unit {
-  let e = self.entry
-  @scratch.with_dir("build", async fn(work) {
-    let p = self.progress()
-    let rebuild = p.attempts == 0 &&
-      e.config.publish == "self" &&
-      (!tagged || !@release.formula_matches(tap_formula(self.dir, e), e.target))
-    if p.tag_object == "" || rebuild {
-      self.require_new_version(tagged~)
-      self.step("build")
-      build(self.dir, e.repo, e.config, e.target, "\{work}/out")
-    }
-    self.claim(work)
-    self.publish(work)
-    self.verify(work)
-    self.install()
-    self.complete()
-  })
 }

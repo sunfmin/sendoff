@@ -25,17 +25,18 @@ fn reservations(plan : @release.Plan) -> Map[String, String?] {
 }
 
 ///|
+async fn open_lock(path : String) -> @fs.File {
+  @fs.open(path, mode=ReadWrite, create_mode=OpenOrCreate)
+}
+
+///|
 /// Compare and reserve the entire set under one short lock. The kernel lock
 /// on each plan's file is the sole evidence that its names are still held.
 /// Only the next admission removes unlocked files, even after a SIGKILL.
 async fn reserve(batch : @release.Batch) -> Result[@fs.File, @release.Answer] {
   let dir = lock_dir()
   @fs.mkdir(dir, permission=0o700, recursive=true, allow_existing=true)
-  let admission = @fs.open(
-    "\{dir}/start",
-    mode=ReadWrite,
-    create_mode=OpenOrCreate,
-  )
+  let admission = open_lock("\{dir}/start")
   defer admission.close()
   admission.lock(Exclusive)
   let wanted = reservations(batch.plan)

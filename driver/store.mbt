@@ -60,6 +60,11 @@ fn load(store : @db.Store, id : String?) -> @release.Batch? raise {
 }
 
 ///|
+fn unknown_plan() -> @release.Answer {
+  @release.refuse(UnknownPlan, "no matching plan in this store")
+}
+
+///|
 async fn saved_batch(
   db : String,
   id : String?,
@@ -69,19 +74,13 @@ async fn saved_batch(
   let store = @db.open(db, migrations=@core.migrations)
   defer store.close()
   if run && !preview {
-    let lock = @fs.open(
-      db + ".run.lock",
-      mode=ReadWrite,
-      create_mode=OpenOrCreate,
-    )
+    let lock = open_lock(db + ".run.lock")
     defer lock.close()
     // Older versions hold this exclusively and know no repository names.
     guard lock.try_lock(Shared) else {
       return @release.refuse(Busy, "an older sendoff is running in this store")
     }
-    guard load(store, id) is Some(snapshot) else {
-      return @release.refuse(UnknownPlan, "no matching plan in this store")
-    }
+    guard load(store, id) is Some(snapshot) else { return unknown_plan() }
     let held = match reserve(snapshot) {
       Err(refusal) => return refusal
       Ok(file) => file
@@ -89,13 +88,9 @@ async fn saved_batch(
     defer held.close()
     // A previous run may have finished between reading the immutable plan
     // and obtaining its names. Only trust progress read after admission.
-    guard load(store, id) is Some(batch) else {
-      return @release.refuse(UnknownPlan, "no matching plan in this store")
-    }
+    guard load(store, id) is Some(batch) else { return unknown_plan() }
     return execute(store, batch)
   }
-  guard load(store, id) is Some(batch) else {
-    return @release.refuse(UnknownPlan, "no matching plan in this store")
-  }
+  guard load(store, id) is Some(batch) else { return unknown_plan() }
   batch.report(run~, preview~, changed=false)
 }

@@ -96,11 +96,7 @@ async fn Job::install(self : Job) -> Unit {
 /// Wait asynchronously so sibling jobs never occupy all filesystem workers
 /// blocking on the job that still needs one to finish.
 async fn Job::brew_install(self : Job) -> String {
-  let lock = @fs.open(
-    "\{lock_dir()}/brew",
-    mode=ReadWrite,
-    create_mode=OpenOrCreate,
-  )
+  let lock = open_lock("\{lock_dir()}/brew")
   defer lock.close()
   if !lock.try_lock(Exclusive) {
     self.step("waiting for Homebrew")
