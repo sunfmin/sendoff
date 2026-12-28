@@ -1,0 +1,10 @@
+{
+  "tree": "1dfa0c5df87fe6f6766800e986ee18ab4cf2b806+d1fba762150c532c",
+  "lines": 119,
+  "serves": "The owner asked that sendoff release several tools at once",
+  "considered": "One store-wide lock, a lock file per tool, and serial release inside a plan",
+  "reviewer": "106",
+  "author": "103",
+  "cut": "One open_lock for three calls, one UnknownPlan refusal, Job::run's catch on the task group, void_plan finding its reason, Job::release inlined, one timed status loop in the tests",
+  "answer": "All made but Job::run's catch, which would nest a third level inside the task loop"
+}
