@@ -43,10 +43,8 @@ async fn Job::claim(self : Job, work : String) -> Unit {
   self.say("pushing \{e.tag()} on \{p.commit}")
   self.validate() |> ignore
   // A sibling can invalidate the plan while this checkout is building.
-  for other in self.batch.progress {
-    if other.state == "void" {
-      raise Moved(other.reason)
-    }
+  if invalidation(self.batch) is Some(why) {
+    raise Moved(why)
   }
   self.record({
     ..p,

@@ -124,16 +124,20 @@ def interrupt(plan_id, point, expected, sig=signal.SIGKILL, state="running"):
             proc.kill()
         out, err = proc.communicate(timeout=15)
     assert proc.returncode in (-sig, 128 + sig) and not out, (point, out, err)
+    await_resume(HOME)
+
+
+def await_resume(home):
     until = time.monotonic() + 10
-    while not (HOME / "resumed").exists():
+    while not (home / "resumed").exists():
         # A handled TERM may already have stopped and reaped the child.
-        child = (HOME / "paused").read_text()
+        child = (home / "paused").read_text()
         if child:
             try:
                 os.kill(int(child), 0)
             except ProcessLookupError:
                 break
-        assert time.monotonic() < until, point
+        assert time.monotonic() < until, home
         time.sleep(.02)
 
 
@@ -945,7 +949,7 @@ def refresh():
     assert len(calls(["gh", "workflow", "run"])) == 2
 
 
-def resume_dispatch(name):
+def resume_tool(name):
     (HOME / name).mkdir(exist_ok=True)
     (HOME / name / "go").touch()
 
@@ -957,9 +961,12 @@ def check_overlap(rows, label):
         assert row["state"] == "done" and row["run"] == str(run["databaseId"]), row
         runs.append(run)
     assert runs[0]["databaseId"] != runs[1]["databaseId"]
-    overlap = min(r["viewed"] for r in runs) - max(r["dispatched"] for r in runs)
-    assert overlap > 0, runs
-    print(f"{label} overlapped at the tap for {overlap:.3f}s")
+    # Both accepted dispatches must be visible before either is observed.
+    assert min(r["viewed"] for r in runs) > max(r["dispatched"] for r in runs), runs
+    start = max(float((HOME / (r["repo"] + ".gate")).read_text()) for r in rows)
+    end = min(float((HOME / (r["repo"] + ".prefix")).read_text()) for r in rows)
+    assert end > start
+    print(f"{label} overlapped from gate to brew --prefix for {end - start:.3f}s")
 
 
 def parallel_plans():
@@ -979,7 +986,7 @@ def parallel_plans():
             assert (row["state"], row["step"]) == ("running", "dispatch"), row
     finally:
         for name in names:
-            resume_dispatch(name)
+            resume_tool(name)
         answers = [proc.communicate(timeout=60) for proc in procs]
     rows = []
     for proc, (out, err) in zip(procs, answers):
@@ -1007,14 +1014,16 @@ def parallel_batch():
         rows = cli("status", plan_id)["repositories"]
         assert [r["step"] for r in rows] == ["dispatch", "dispatch", "plan"], rows
         assert "gate editor" not in (HOME / "steps").read_text()
-        resume_dispatch("parser")
+        resume_tool("parser")
         # No batch-wide barrier. Editor must start with other still waiting.
         await_pause(proc, HOME / "editor", timeout=12)
         rows = cli("status", plan_id)["repositories"]
         assert [r["step"] for r in rows] == ["dispatch", "installed", "dispatch"], rows
+        steps = (HOME / "steps").read_text()
+        assert steps[:steps.index("gate editor")].count("checked parser\n") == 2, steps
     finally:
         for name in names:
-            resume_dispatch(name)
+            resume_tool(name)
         out, err = proc.communicate(timeout=60)
     assert proc.returncode == 0, (out, err)
     rows = json.loads(out)["repositories"]
@@ -1031,6 +1040,41 @@ def parallel_batch():
             last[repo] = change["to"]
     assert set(last) == set(names) and all(r["state"] == "done" for r in last.values())
     assert not cli("run", plan_id)["changed"]
+
+
+def parallel_restart():
+    programs()
+    pause_points()
+    names = ("parser", "other")
+    ENV.update(SHARED_TAP=" ".join(names), RELEASE_WAIT_LIMIT="90")
+    parser = checkout("parser")
+    other = checkout("other")
+    editor = checkout("editor", 'needs = ["parser"]')
+    plan_id = cli("plan", *names, "editor")["id"]
+    proc = start(plan_id, "dispatch")
+    try:
+        for name in names:
+            await_pause(proc, HOME / name, timeout=12)
+        proc.kill()
+        proc.wait(timeout=10)
+    finally:
+        for name in names:
+            resume_tool(name)
+        proc.communicate(timeout=30)
+    for name in names:
+        await_resume(HOME / name)
+    # The editor's unreviewed change cannot strand either owned tag.
+    (editor / "changed").touch()
+    assert tagged(parser) and tagged(other)
+    oid = git(remote(other), "rev-parse", "v1.9.10")
+    ENV["FAIL_TAP"] = "parser"
+    rows = cli("run", plan_id, code=1)["repositories"]
+    assert [r["state"] for r in rows] == ["failed", "done", "void"], rows
+    assert rows[0]["step"] == "retired" and not tagged(parser)
+    assert "dirty" in rows[2]["reason"] and not tagged(editor)
+    assert git(remote(other), "rev-parse", "v1.9.10") == oid
+    assert len(calls(["gh", "workflow", "run"])) == 2
+    assert not cli("run", plan_id, code=1)["changed"]
 
 
 def busy(plan_id, repo, holder, *args):
@@ -1084,6 +1128,7 @@ def reservations():
     finally:
         (HOME / "go").touch()
         proc.communicate(timeout=30)
+    await_resume(HOME)
     # Refusal is symmetric. A consumer already using the tool protects it
     # against a publisher from another store, even without a shared checkout.
     proc = start(consumer, "gate")
@@ -1128,6 +1173,36 @@ def brew_race():
     steps = (HOME / "steps").read_text()
     assert steps.index("brew --prefix first") < steps.index("brew list second"), steps
     assert "brew update\nbrew upgrade second\n" in steps, steps
+
+
+def batch_brew():
+    programs()
+    pause_points()
+    names = ("left", "right")
+    ENV["SHARED_TAP"] = " ".join(names)
+    for name in names:
+        checkout(name)
+    plan_id = cli("plan", *names)["id"]
+    proc = start(plan_id, "install")
+    try:
+        until = time.monotonic() + 20
+        while True:
+            rows = cli("status", plan_id)["repositories"]
+            waiting = [r["repo"] for r in rows if r["step"] == "waiting for Homebrew"]
+            if waiting:
+                break
+            assert proc.poll() is None and time.monotonic() < until, rows
+            time.sleep(.03)
+        [held] = set(names) - set(waiting)
+        await_pause(proc, HOME / held)
+        assert "brew list " + waiting[0] not in (HOME / "steps").read_text()
+    finally:
+        for name in names:
+            resume_tool(name)
+        out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 0, (out, err)
+    steps = (HOME / "steps").read_text()
+    assert steps.index("brew --prefix " + held) < steps.index("brew list " + waiting[0]), steps
 
 
 def batch():

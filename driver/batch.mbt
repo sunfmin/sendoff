@@ -173,11 +173,18 @@ async fn Job::validate(self : Job, require_tag~ : Bool = false) -> Checkout {
 }
 
 ///|
-fn void_plan(jobs : FixedArray[Job], why : String) -> Unit raise {
+fn invalidation(batch : @release.Batch) -> String? {
+  batch.progress.iter().find_first(p => p.state == "void").map(p => p.reason)
+}
+
+///|
+/// A sibling can already have pushed while this checkout moved. Reconcile
+/// its recorded tag with origin so it can still finish or clean up.
+async fn void_plan(jobs : FixedArray[Job], why : String) -> Unit {
   for job in jobs {
     let p = job.progress()
-    if p.state != "done" && p.state != "refused" {
-      job.record({ ..p, state: "void", reason: why, })
+    if !(p.state is ("done" | "refused" | "void")) && p.tag_object == "" {
+      job.invalidate(why)
     }
   }
 }
@@ -195,26 +202,20 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     dir: "\{batch.plan.root}/\{entry.repo}",
   })
   let before = batch.progress.copy()
-  let report = () => {
-    batch.report(run=true, preview=false, changed=before != batch.progress)
-  }
-  // A killed invalidation is finished before any local or remote effect.
-  for p in before {
-    if p.state == "void" {
-      void_plan(jobs, p.reason)
-      return report()
-    }
+  // Finish a killed invalidation before starting any more work.
+  if invalidation(batch) is Some(why) {
+    void_plan(jobs, why)
   }
   let unavailable = FixedArray::make(jobs.length(), false)
   for job in jobs {
-    if job.progress().state is ("refused" | "done") ||
+    if job.progress().state is ("refused" | "done" | "void") ||
       job.progress().step == "retired" {
       continue
     }
     try job.validate() |> ignore catch {
       Moved(why) => {
-        void_plan(jobs, job.recover_stamp(why))
-        return report()
+        job.invalidate(why)
+        void_plan(jobs, job.progress().reason)
       }
       error => {
         let why = match error {
@@ -234,7 +235,7 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     for i, job in jobs {
       let task = group.spawn(async fn() {
         let p = job.progress()
-        if p.state == "refused" ||
+        if p.state is ("refused" | "void") ||
           p.finished() ||
           p.step == "retired" ||
           unavailable[i] {
@@ -260,13 +261,10 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     }
   })
   // Each task owns just its row. Finish invalidation after all writers join.
-  for p in batch.progress {
-    if p.state == "void" {
-      void_plan(jobs, p.reason)
-      break
-    }
+  if invalidation(batch) is Some(why) {
+    void_plan(jobs, why)
   }
-  report()
+  batch.report(run=true, preview=false, changed=before != batch.progress)
 }
 
 ///|

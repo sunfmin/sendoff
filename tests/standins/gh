@@ -16,7 +16,7 @@ with (home / "calls").open("a") as log:
 name = Path.cwd().name
 state = home / (name + ".json")
 data = json.loads(state.read_text()) if state.exists() else {"runs": []}
-mode = os.getenv("MODE", "success")
+mode = "code" if name == os.getenv("FAIL_TAP") else os.getenv("MODE", "success")
 shared = os.getenv("SHARED_TAP", "").split()
 tap = "tools/homebrew-tap"
 

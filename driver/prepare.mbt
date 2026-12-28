@@ -136,7 +136,7 @@ async fn Job::perform(self : Job) -> Unit {
     // before stamping the next tool. Builds and publication can overlap.
     self.gates.acquire()
     defer self.gates.release()
-    if self.batch.progress.any(p => p.state == "void") {
+    if invalidation(self.batch) is Some(_) {
       return
     }
     self.prepare() catch {
@@ -176,6 +176,9 @@ async fn Job::prepare(self : Job) -> Bool {
   let tagged = tree.origin.tag(e.target) is Some(_)
   if e.current() {
     return tagged
+  }
+  if !tagged && invalidation(self.batch) is Some(why) {
+    raise Moved(why)
   }
   if !tagged && tree.head != self.progress().commit {
     check_public_version(self.dir, e) |> ignore

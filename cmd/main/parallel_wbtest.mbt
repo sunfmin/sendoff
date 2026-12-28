@@ -17,3 +17,13 @@ async test "two finished publications share Homebrew even across different store
 async test "independent releases in one plan overlap and a dependent waits only for its own prerequisite" {
   scenario("parallel_batch")
 }
+
+///|
+async test "a changed checkout cannot strand concurrent tags or delete the successful sibling on restart" {
+  scenario("parallel_restart")
+}
+
+///|
+async test "sibling tasks serialize their Homebrew calls in the same process" {
+  scenario("batch_brew")
+}

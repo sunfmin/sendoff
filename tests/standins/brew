@@ -28,6 +28,9 @@ if action == "list":
         sys.exit(1)
     print(name, installed.read_text())
 elif action == "--prefix":
+    if os.getenv("SHARED_TAP"):
+        import time
+        (home / (name + ".prefix")).write_text(str(time.monotonic()))
     print(home)
 elif action in ("install", "upgrade"):
     assert installed.exists() == (action == "upgrade")
@@ -43,6 +46,7 @@ elif action in ("install", "upgrade"):
     exe.write_text('#!/bin/sh\nif [ "${STOP_AT:-}" = version-check ]; then '
                    '"$TEST_WORLD/pause" version-check; fi\n'
                    'if [ "${WRONG_COMMAND:-}" = "' + name + '" ]; then echo stale; exit 0; fi\n'
+                   'if [ -n "${SHARED_TAP:-}" ]; then echo "checked ' + name + '" >> "$HOME/steps"; fi\n'
                    + f"echo {name} {version}\n")
     exe.chmod(0o755)
     if os.getenv("STOP_AT") == "install":

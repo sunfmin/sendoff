@@ -2,6 +2,9 @@
 set -eu
 if [ "$*" = "run --invalid-argument" ]; then exit 2; fi
 test "$1" = run && test "$2" = --dir && test "$3" = "$PWD" && test "$4" = ./gate.sh
+if [ -n "${SHARED_TAP:-}" ]; then
+    python3 -c 'import time; print(time.monotonic())' > "$HOME/${PWD##*/}.gate"
+fi
 echo "gate ${PWD##*/} $(git rev-parse HEAD)" >> "$HOME/steps"
 if [ "${STOP_AT:-}" = gate ]; then "$TEST_WORLD/pause" gate; fi
 if [ "${RED:-}" = "${PWD##*/}" ]; then
