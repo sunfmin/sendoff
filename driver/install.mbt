@@ -107,12 +107,10 @@ async fn Job::brew_install(self : Job) -> String {
   let e = self.entry
   let versions = self.installed()
   if !versions.contains(e.target) {
-    let commands = if versions.is_empty() {
-      [["install", e.formula()]]
-    } else {
-      [["update"], ["upgrade", e.formula()]]
-    }
-    for args in commands {
+    // Homebrew refreshes a tap by itself only now and then. Until then it
+    // knows neither a new version nor a new tool.
+    let action = if versions.is_empty() { "install" } else { "upgrade" }
+    for args in [["update"], [action, e.formula()]] {
       self.step("brew " + args[0])
       let ran = invoke(self.dir, "brew", args, stdout=Discard)
       guard ran.exit_code == 0 else { raise Problem("brew \{args[0]} failed") }

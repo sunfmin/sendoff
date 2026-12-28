@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
@@ -453,6 +454,13 @@ def partial_void():
     assert all(r["state"] == "void" and "visibility" in r["reason"] for r in voided[1:3]), voided
     assert cli("status", plan["id"])["repositories"] == voided
     assert not cli("run", plan["id"], code=1)["changed"]
+    # A run killed between the two rows left the second one as it was.
+    with sqlite3.connect(ENV["SENDOFF_DB"]) as db:
+        db.execute("UPDATE progress SET progress = json_set(progress, '$.state', 'blocked') "
+                   "WHERE plan_id = ? AND repo = 'editor'", (plan["id"],))
+    before = (HOME / "calls").read_bytes()
+    assert [r["state"] for r in cli("run", plan["id"], code=1)["repositories"][1:3]] == ["void"] * 2
+    assert (HOME / "calls").read_bytes() == before, "a void plan reads nothing more"
     assert not any(tagged(path) for path in (parser, editor, dirty))
     assert (HOME / "steps").read_text().count("gate ") == 1
     assert len(calls(["gh", "workflow", "run"])) == 1

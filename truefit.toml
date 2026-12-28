@@ -314,7 +314,7 @@ check = ["test a red gate leaves a dirty tree, a later commit or a published sta
 [[promise]]
 name = "refresh-before-upgrade"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:8"
-says = "Refresh the local tap with `brew update` before `brew upgrade`. A failed update stops the upgrade."
+says = "Refresh the local tap with `brew update` before `brew install` or `brew upgrade`. A failed update stops both."
 check = ["test refresh a stale local tap before upgrading and leave a failed update resumable","test a release failure blocks only its dependents until the new local command answers with its version"]
 
 [[promise]]

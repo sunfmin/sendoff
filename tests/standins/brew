@@ -39,7 +39,11 @@ elif action in ("install", "upgrade"):
         sys.exit(1)
     publication = json.loads((Path(os.environ["TEST_WORLD"]) / (name + ".json")).read_text())
     version = publication["version"]
-    if action == "upgrade" and not (home / "refreshed").exists():
+    if not (home / "refreshed").exists():
+        # The local tap has never heard of a new tool, and offers an old
+        # version of a known one.
+        if action == "install":
+            sys.exit(1)
         version = installed.read_text()
     installed.parent.mkdir(exist_ok=True)
     installed.write_text(version)
