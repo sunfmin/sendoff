@@ -136,9 +136,6 @@ async fn Job::perform(self : Job) -> Unit {
     // before stamping the next tool. Builds and publication can overlap.
     self.gates.acquire()
     defer self.gates.release()
-    if invalidation(self.batch) is Some(_) {
-      return
-    }
     self.prepare() catch {
       Moved(why) => {
         self.invalidate(why)
@@ -194,9 +191,7 @@ async fn Job::prepare(self : Job) -> Bool {
   }
   if !tagged {
     self.require_valid_plan()
-    if tree.head != self.progress().commit {
-      check_public_version(self.dir, e) |> ignore
-    }
+    check_public_version(self.dir, e) |> ignore
   }
   if self.progress().commit == "" {
     self.step("version")
