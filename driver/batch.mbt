@@ -2,6 +2,7 @@
 priv struct Job {
   store : @db.Store
   batch : @release.Batch
+  gates : @async.Mutex
   entry : @release.Entry
   dir : String
   index : Int32
@@ -184,9 +185,11 @@ fn void_plan(jobs : FixedArray[Job], why : String) -> Unit raise {
 ///|
 async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
   let entries = batch.plan.repositories
+  let gates = @async.Mutex::Mutex()
   let jobs : FixedArray[Job] = entries.mapi((index, entry) => {
     store,
     batch,
+    gates,
     entry,
     index,
     dir: "\{batch.plan.root}/\{entry.repo}",
@@ -224,42 +227,67 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
       }
     }
   }
-  for i, job in jobs {
-    let p = job.progress()
-    if p.state == "refused" ||
-      p.finished() ||
-      p.step == "retired" ||
-      unavailable[i] {
-      continue
-    }
-    if !job.entry.current() &&
-      jobs
-      .iter()
-      .find_first(other => {
-        job.entry.config.needs.contains(other.entry.repo) &&
-        other.progress().state != "done"
-      })
-      is Some(blocker) {
-      let name = blocker.entry.repo
-      job.record({ ..p, state: "blocked", reason: "waiting for \{name}", })
-      continue
-    }
-    job.follow() catch {
-      Moved(why) => {
-        void_plan(jobs, job.recover_stamp(why))
-        break
-      }
-      @db.Failed(why) => raise @db.Failed(why)
-      error => {
-        let why = match error {
-          Problem(why) => why
-          _ => "cannot finish this step, check the host and retry"
+  // The saved order puts every prerequisite first. Join just those tasks,
+  // so a slow unrelated workflow cannot hold up a ready dependent.
+  @async.with_task_group(fn(group) {
+    let tasks : Array[@async.Task[Unit]] = []
+    for i, job in jobs {
+      let task = group.spawn(async fn() {
+        let p = job.progress()
+        if p.state == "refused" ||
+          p.finished() ||
+          p.step == "retired" ||
+          unavailable[i] {
+          return
         }
-        let reason = job.recover_stamp(why)
-        job.say(reason)
-        job.record({ ..job.progress(), state: "failed", reason, })
-      }
+        for j, other in jobs {
+          let name = other.entry.repo
+          if job.entry.needs(name) {
+            tasks[j].wait()
+            if other.progress().state != "done" {
+              job.record({
+                ..p,
+                state: "blocked",
+                reason: "waiting for \{name}",
+              })
+              return
+            }
+          }
+        }
+        job.run()
+      })
+      tasks.push(task)
+    }
+  })
+  // Each task owns just its row. Finish invalidation after all writers join.
+  for p in batch.progress {
+    if p.state == "void" {
+      void_plan(jobs, p.reason)
+      break
     }
   }
   report()
+}
+
+///|
+async fn Job::invalidate(self : Job, why : String) -> Unit {
+  let reason = self.recover_stamp(why)
+  self.record({ ..self.progress(), state: "void", reason, })
+}
+
+///|
+async fn Job::run(self : Job) -> Unit {
+  self.follow() catch {
+    Moved(why) => self.invalidate(why)
+    @db.Failed(why) => raise @db.Failed(why)
+    error => {
+      let why = match error {
+        Problem(why) => why
+        _ => "cannot finish this step, check the host and retry"
+      }
+      let reason = self.recover_stamp(why)
+      self.say(reason)
+      self.record({ ..self.progress(), state: "failed", reason, })
+    }
+  }
 }

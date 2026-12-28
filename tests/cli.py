@@ -100,11 +100,11 @@ def start(plan_id, point, env=ENV):
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
-def await_pause(proc, home=HOME):
-    until = time.monotonic() + 45
+def await_pause(proc, home=HOME, timeout=45):
+    until = time.monotonic() + timeout
     while not (home / "paused").exists():
         assert proc.poll() is None, proc.communicate()
-        assert time.monotonic() < until, "did not reach pause point"
+        assert time.monotonic() < until, f"{home.name} did not reach pause point"
         time.sleep(.02)
 
 
@@ -945,6 +945,23 @@ def refresh():
     assert len(calls(["gh", "workflow", "run"])) == 2
 
 
+def resume_dispatch(name):
+    (HOME / name).mkdir(exist_ok=True)
+    (HOME / name / "go").touch()
+
+
+def check_overlap(rows, label):
+    runs = []
+    for row in rows:
+        [run] = published(row["repo"])["runs"]
+        assert row["state"] == "done" and row["run"] == str(run["databaseId"]), row
+        runs.append(run)
+    assert runs[0]["databaseId"] != runs[1]["databaseId"]
+    overlap = min(r["viewed"] for r in runs) - max(r["dispatched"] for r in runs)
+    assert overlap > 0, runs
+    print(f"{label} overlapped at the tap for {overlap:.3f}s")
+
+
 def parallel_plans():
     programs()
     pause_points()
@@ -962,20 +979,58 @@ def parallel_plans():
             assert (row["state"], row["step"]) == ("running", "dispatch"), row
     finally:
         for name in names:
-            (HOME / name).mkdir(exist_ok=True)
-            (HOME / name / "go").touch()
+            resume_dispatch(name)
         answers = [proc.communicate(timeout=60) for proc in procs]
-    runs = []
-    for name, proc, (out, err) in zip(names, procs, answers):
+    rows = []
+    for proc, (out, err) in zip(procs, answers):
         assert proc.returncode == 0, (out, err)
         [row] = json.loads(out)["repositories"]
-        [run] = published(name)["runs"]
-        assert row["state"] == "done" and row["run"] == str(run["databaseId"]), row
-        runs.append(run)
-    assert runs[0]["databaseId"] != runs[1]["databaseId"]
-    overlap = min(r["viewed"] for r in runs) - max(r["dispatched"] for r in runs)
-    assert overlap > 0, runs
-    print(f"two plans overlapped at the tap for {overlap:.3f}s")
+        rows.append(row)
+    check_overlap(rows, "two plans")
+
+
+def parallel_batch():
+    programs()
+    pause_points()
+    names = ("other", "parser", "editor")
+    ENV.update(SHARED_TAP=" ".join(names), RELEASE_WAIT_LIMIT="90")
+    checkout("other")
+    checkout("parser")
+    checkout("editor", 'needs = ["parser"]')
+    plan = cli("plan", "other", "editor", "parser")
+    assert plan["order"] == list(names), plan
+    plan_id = plan["id"]
+    proc = start(plan_id, "dispatch")
+    try:
+        for name in names[:2]:
+            await_pause(proc, HOME / name, timeout=12)
+        rows = cli("status", plan_id)["repositories"]
+        assert [r["step"] for r in rows] == ["dispatch", "dispatch", "plan"], rows
+        assert "gate editor" not in (HOME / "steps").read_text()
+        resume_dispatch("parser")
+        # No batch-wide barrier. Editor must start with other still waiting.
+        await_pause(proc, HOME / "editor", timeout=12)
+        rows = cli("status", plan_id)["repositories"]
+        assert [r["step"] for r in rows] == ["dispatch", "installed", "dispatch"], rows
+    finally:
+        for name in names:
+            resume_dispatch(name)
+        out, err = proc.communicate(timeout=60)
+    assert proc.returncode == 0, (out, err)
+    rows = json.loads(out)["repositories"]
+    assert [r["repo"] for r in rows] == list(names)
+    assert cli("status", plan_id)["repositories"] == rows
+    check_overlap(rows[:2], "one plan")
+    last = {}
+    for change in cli("changes")["changes"]:
+        if change["kind"] == "progress":
+            repo = change["id"].split("/")[1]
+            assert change["from"] == last.get(repo), change
+            if repo == "editor":
+                assert last["parser"]["step"] == "installed"
+            last[repo] = change["to"]
+    assert set(last) == set(names) and all(r["state"] == "done" for r in last.values())
+    assert not cli("run", plan_id)["changed"]
 
 
 def busy(plan_id, repo, holder, *args):

@@ -129,13 +129,24 @@ async fn Job::perform(self : Job) -> Unit {
     self.retire()
     return
   }
-  if self.progress().step == "rollback" {
-    self.undo_stamp()
+  let tagged = if e.current() || self.progress().passed != "" {
+    self.prepare()
+  } else {
+    // Greenlight queues gates. Include the checkout check after each one
+    // before stamping the next tool. Builds and publication can overlap.
+    self.gates.acquire()
+    defer self.gates.release()
+    if self.batch.progress.any(p => p.state == "void") {
+      return
+    }
+    self.prepare() catch {
+      Moved(why) => {
+        self.invalidate(why)
+        return
+      }
+      error => raise error
+    }
   }
-  if self.progress().attempts == 0 && host_tools() is [first, ..] {
-    raise Problem("\{first.finding}, \{first.fix}")
-  }
-  let tree = self.validate()
   if e.current() {
     guard release_body(self.dir, e, source=false) is Some(_) ||
       (
@@ -149,7 +160,23 @@ async fn Job::perform(self : Job) -> Unit {
     self.complete()
     return
   }
+  self.release(tagged)
+}
+
+///|
+async fn Job::prepare(self : Job) -> Bool {
+  let e = self.entry
+  if self.progress().step == "rollback" {
+    self.undo_stamp()
+  }
+  if self.progress().attempts == 0 && host_tools() is [first, ..] {
+    raise Problem("\{first.finding}, \{first.fix}")
+  }
+  let tree = self.validate()
   let tagged = tree.origin.tag(e.target) is Some(_)
+  if e.current() {
+    return tagged
+  }
   if !tagged && tree.head != self.progress().commit {
     check_public_version(self.dir, e) |> ignore
   }
@@ -179,6 +206,12 @@ async fn Job::perform(self : Job) -> Unit {
     self.validate() |> ignore
     self.record({ ..self.progress(), passed: commit, })
   }
+  tagged
+}
+
+///|
+async fn Job::release(self : Job, tagged : Bool) -> Unit {
+  let e = self.entry
   @scratch.with_dir("build", async fn(work) {
     let p = self.progress()
     let rebuild = p.attempts == 0 &&

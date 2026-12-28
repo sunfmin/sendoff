@@ -12,3 +12,8 @@ async test "busy names the repository and plan before changes and a kill frees i
 async test "two finished publications share Homebrew even across different stores" {
   scenario("brew_race")
 }
+
+///|
+async test "independent releases in one plan overlap and a dependent waits only for its own prerequisite" {
+  scenario("parallel_batch")
+}

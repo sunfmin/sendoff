@@ -63,8 +63,8 @@ pub(all) struct Plan {
 }
 
 ///|
-fn Entry::row(self : Entry, entries : FixedArray[Entry]) -> FixedArray[Bool] {
-  entries.map(entry => !self.current() && self.config.needs.contains(entry.repo))
+pub fn Entry::needs(self : Entry, repo : String) -> Bool {
+  !self.current() && self.config.needs.contains(repo)
 }
 
 ///|
@@ -73,7 +73,7 @@ fn Entry::row(self : Entry, entries : FixedArray[Entry]) -> FixedArray[Bool] {
 pub fn order(root : String, input : Array[Entry]) -> Plan {
   let entries = FixedArray::from_array(input)
   let positions = FixedArray::make(entries.length(), @policy.UNPLACED)
-  let rows = entries.map(entry => entry.row(entries))
+  let rows = entries.map(entry => entries.map(other => entry.needs(other.repo)))
   let result = []
   while result.length() < entries.length() {
     let before = result.length()

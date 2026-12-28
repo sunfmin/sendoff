@@ -42,6 +42,12 @@ async fn Job::claim(self : Job, work : String) -> Unit {
   let oid = if p.tag_object == "" { self.make_tag(work) } else { p.tag_object }
   self.say("pushing \{e.tag()} on \{p.commit}")
   self.validate() |> ignore
+  // A sibling can invalidate the plan while this checkout is building.
+  for other in self.batch.progress {
+    if other.state == "void" {
+      raise Moved(other.reason)
+    }
+  }
   self.record({
     ..p,
     step: "tag",
