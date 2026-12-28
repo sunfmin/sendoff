@@ -177,11 +177,11 @@ async fn Job::prepare(self : Job) -> Bool {
   if e.current() {
     return tagged
   }
-  if !tagged && invalidation(self.batch) is Some(why) {
-    raise Moved(why)
-  }
-  if !tagged && tree.head != self.progress().commit {
-    check_public_version(self.dir, e) |> ignore
+  if !tagged {
+    self.require_valid_plan()
+    if tree.head != self.progress().commit {
+      check_public_version(self.dir, e) |> ignore
+    }
   }
   if self.progress().commit == "" {
     self.step("version")

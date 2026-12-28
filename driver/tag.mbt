@@ -29,6 +29,8 @@ async fn Job::claim(self : Job, work : String) -> Unit {
   if tree.origin.tag(e.target) is Some(_) {
     return
   }
+  // A sibling can invalidate the plan during the build or the remote reads.
+  self.require_valid_plan()
   guard p.attempts == 0 && tree.head == p.passed && tree.head == p.commit else {
     raise Problem("cannot push without the gate pass on this commit")
   }
@@ -40,12 +42,8 @@ async fn Job::claim(self : Job, work : String) -> Unit {
     )
   }
   let oid = if p.tag_object == "" { self.make_tag(work) } else { p.tag_object }
-  self.say("pushing \{e.tag()} on \{p.commit}")
   self.validate() |> ignore
-  // A sibling can invalidate the plan while this checkout is building.
-  if invalidation(self.batch) is Some(why) {
-    raise Moved(why)
-  }
+  self.require_valid_plan()
   self.record({
     ..p,
     step: "tag",
@@ -81,4 +79,5 @@ async fn Job::claim(self : Job, work : String) -> Unit {
       "\{e.repo}: another push won at \{tag.commit}, leaving its tag alone",
     )
   }
+  self.say("pushed \{e.tag()} on \{p.commit}")
 }

@@ -1042,6 +1042,37 @@ def parallel_batch():
     assert not cli("run", plan_id)["changed"]
 
 
+def parallel_rollback():
+    programs()
+    pause_points()
+    tool, parent = stamped_tool()
+    sibling = checkout("sibling")
+    ENV.update(SHARED_TAP="tool sibling", DIRTY="sibling")
+    plan_id = cli("plan", "tool", "sibling")["id"]
+    proc = start(plan_id, "build")
+    try:
+        await_pause(proc, HOME / "tool")
+        assert git(tool, "rev-parse", "HEAD") != parent
+        until = time.monotonic() + 15
+        while True:
+            rows = cli("status", plan_id)["repositories"]
+            if rows[1]["state"] == "void":
+                break
+            assert proc.poll() is None and time.monotonic() < until, rows
+            time.sleep(.03)
+        assert rows[0]["step"] == "build" and "dirty" in rows[1]["reason"], rows
+    finally:
+        resume_tool("tool")
+        out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 1, (out, err)
+    assert all(row["state"] == "void" for row in json.loads(out)["repositories"])
+    assert git(tool, "rev-parse", "HEAD") == parent and not git(tool, "status", "--porcelain")
+    assert (sibling / "changed").read_text() == "drift\n"
+    assert not tagged(tool) and not tagged(sibling) and not calls(["gh", "workflow", "run"])
+    assert not calls(["gh", "run", "list"])
+    assert "pushing" not in err and "pushed" not in err, err
+
+
 def parallel_restart():
     programs()
     pause_points()

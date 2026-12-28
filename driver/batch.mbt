@@ -178,6 +178,13 @@ fn invalidation(batch : @release.Batch) -> String? {
 }
 
 ///|
+fn Job::require_valid_plan(self : Job) -> Unit raise Moved {
+  if invalidation(self.batch) is Some(why) {
+    raise Moved(why)
+  }
+}
+
+///|
 /// A sibling can already have pushed while this checkout moved. Reconcile
 /// its recorded tag with origin so it can still finish or clean up.
 async fn void_plan(jobs : FixedArray[Job], why : String) -> Unit {

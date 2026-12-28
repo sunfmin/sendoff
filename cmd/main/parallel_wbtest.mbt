@@ -19,6 +19,11 @@ async test "independent releases in one plan overlap and a dependent waits only 
 }
 
 ///|
+async test "a moved sibling stops an unfinished build from pushing and restores its version commit" {
+  scenario("parallel_rollback")
+}
+
+///|
 async test "a changed checkout cannot strand concurrent tags or delete the successful sibling on restart" {
   scenario("parallel_restart")
 }

@@ -413,7 +413,7 @@ check = ["test busy names the repository and plan before changes and a kill free
 name = "tag-recovery"
 source = "docs/adr/0004-parallel-releases.md:10"
 says = "A moved checkout voids untagged work. A matching tag already on origin still permits recovery under ADR 0002."
-check = ["test a changed checkout cannot strand concurrent tags or delete the successful sibling on restart","test gate and build changes to the reviewed tree invalidate the batch before its first push"]
+check = ["test a changed checkout cannot strand concurrent tags or delete the successful sibling on restart","test a moved sibling stops an unfinished build from pushing and restores its version commit","test gate and build changes to the reviewed tree invalidate the batch before its first push"]
 
 [[promise]]
 name = "progress-by-repository"
