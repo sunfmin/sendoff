@@ -1,0 +1,30 @@
+{
+  "tree": "0630fe35a7696f62d5f74ac8c473b31a41c789e4+d1fba762150c532c",
+  "picker": "105",
+  "author": "103",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "driver/install.mbt:101:6: replace !lock.try_lock(Exclusive) with true in Job::brew_install [m-61a7617d4153d728]",
+        "why": "an uncontended install would falsely record waiting for Homebrew, and the tests look only at the real waiter",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/prepare.mbt:139:8: replace invalidation(self.batch) is Some(_) with false in Job::perform [m-051ebc86d224bd41]",
+        "why": "the check after acquiring the gate mutex is backed up by require_valid_plan inside prepare, so the drift test can pass without it",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      },
+      {
+        "name": "driver/prepare.mbt:197:8: replace tree.head != self.progress().commit with true in Job::prepare [m-be4b1a8f0bc9edfd]",
+        "why": "repeating the public version check on a stamped HEAD only adds reads; no test asserts it is skipped on resume",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 228
+}
