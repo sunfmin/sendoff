@@ -1208,6 +1208,7 @@ def brew_race():
         (HOME / "go").touch()
         answers = [proc.communicate(timeout=30) for proc in procs]
     assert all(proc.returncode == 0 for proc in procs), answers
+    assert ["waiting for Homebrew" in err for _, err in answers] == [False, True], answers
     steps = (HOME / "steps").read_text()
     assert steps.index("brew --prefix first") < steps.index("brew list second"), steps
     assert "brew update\nbrew upgrade second\n" in steps, steps
