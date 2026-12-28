@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 args = sys.argv[1:]
 if args == ["repo", "view", "--invalid-argument"]:
@@ -16,11 +17,15 @@ name = Path.cwd().name
 state = home / (name + ".json")
 data = json.loads(state.read_text()) if state.exists() else {"runs": []}
 mode = os.getenv("MODE", "success")
+shared = os.getenv("SHARED_TAP", "").split()
 tap = "tools/homebrew-tap"
 
 
 def save():
-    state.write_text(json.dumps(data))
+    # Other tools listing this tap must see a complete snapshot.
+    temp = state.with_suffix(".new")
+    temp.write_text(json.dumps(data))
+    temp.replace(state)
 
 
 def stop_at(point):
@@ -114,6 +119,12 @@ elif args[:2] == ["run", "list"]:
         other = dict(databaseId=99999999998, displayTitle="no match",
                      status="completed", conclusion="success")
         runs = data["runs"]
+        if shared:
+            runs = []
+            for tool in shared:
+                snapshot = home / (tool + ".json")
+                if snapshot.exists():
+                    runs.extend(json.loads(snapshot.read_text())["runs"])
         if mode == "flaky" and len(runs) == 2:
             fail_read("list")
             if data["list"] == 2:
@@ -128,6 +139,9 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
     print("private output")
     run = dict(databaseId=9000000001 + len(data["runs"]),
                displayTitle=name + " " + tag, status="queued", conclusion="")
+    if shared:
+        run["databaseId"] += 100 * shared.index(name)
+        run["dispatched"] = time.monotonic()
     if mode == "rejected":
         print("gh: private output (HTTP 422)", file=sys.stderr)
         sys.exit(1)
@@ -153,6 +167,8 @@ elif args[:2] == ["run", "view"]:
     stop_at("workflow")
     assert args[2] == str(data["runs"][-1]["databaseId"])
     run = data["runs"][-1]
+    if shared:
+        run["viewed"] = time.monotonic()
     if run["status"] != "completed":
         if mode == "flaky":
             fail_read("view")

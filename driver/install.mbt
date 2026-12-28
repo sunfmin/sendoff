@@ -82,21 +82,32 @@ async fn Job::installed(self : Job) -> Array[String] {
 }
 
 ///|
-async fn Job::local_version(self : Job) -> Unit {
+async fn Job::install(self : Job) -> Unit {
   let e = self.entry
-  let prefix = output(
-    self.dir,
-    "brew",
-    ["--prefix", e.formula()],
-    "cannot find the Homebrew prefix",
-  )
+  let prefix = self.brew_install()
+  self.step("checking --version")
   guard prefix.has_prefix("/") else { raise Problem("invalid Homebrew prefix") }
   check_version(self.dir, "\{prefix}/bin/\{e.repo}", e.repo, e.target)
   check_version(self.dir, e.repo, e.repo, e.target)
 }
 
 ///|
-async fn Job::install(self : Job) -> Unit {
+/// Hold one lock from the installed-version read through the prefix lookup.
+/// Wait asynchronously so sibling jobs never occupy all filesystem workers
+/// blocking on the job that still needs one to finish.
+async fn Job::brew_install(self : Job) -> String {
+  let lock = @fs.open(
+    "\{lock_dir()}/brew",
+    mode=ReadWrite,
+    create_mode=OpenOrCreate,
+  )
+  defer lock.close()
+  if !lock.try_lock(Exclusive) {
+    self.step("waiting for Homebrew")
+    while !lock.try_lock(Exclusive) {
+      @async.sleep(100)
+    }
+  }
   let e = self.entry
   let versions = self.installed()
   if !versions.contains(e.target) {
@@ -111,8 +122,12 @@ async fn Job::install(self : Job) -> Unit {
       guard ran.exit_code == 0 else { raise Problem("brew \{args[0]} failed") }
     }
   }
-  self.step("checking --version")
-  self.local_version()
+  output(
+    self.dir,
+    "brew",
+    ["--prefix", e.formula()],
+    "cannot find the Homebrew prefix",
+  )
 }
 
 ///|

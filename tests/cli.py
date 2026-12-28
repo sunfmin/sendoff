@@ -11,6 +11,7 @@ EXE, HOME = map(Path, sys.argv[1:3])
 BIN = HOME / "bin"
 BIN.mkdir()
 ENV = dict(HOME=str(HOME), PATH=str(BIN), XDG_DATA_HOME=str(HOME / "data"),
+           SENDOFF_DB=str(HOME / "test.db"),
            GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
            GIT_ALLOW_PROTOCOL="file", GIT_CEILING_DIRECTORIES=str(HOME),
            GIT_TERMINAL_PROMPT="0", LC_ALL="C")
@@ -76,6 +77,9 @@ import sys
 import time
 if os.environ.get("STOP_AT") == sys.argv[1]:
     home = Path(os.environ["HOME"])
+    if os.getenv("SHARED_TAP"):
+        home = home / Path.cwd().name
+        home.mkdir(exist_ok=True)
     (home / "paused").write_text(str(os.getpid()))
     until = time.monotonic() + 30
     while not (home / "go").exists():
@@ -91,7 +95,7 @@ def start(plan_id, point, env=ENV):
     home = Path(env["HOME"])
     for marker in ("paused", "go", "resumed"):
         (home / marker).unlink(missing_ok=True)
-    return subprocess.Popen([EXE, "--json", "run", plan_id], cwd=home,
+    return subprocess.Popen([EXE, "--json", "--db", env["SENDOFF_DB"], "run", plan_id], cwd=home,
                             env=dict(env, STOP_AT=point), text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
@@ -863,6 +867,7 @@ def race():
     for path in (first, second):
         executable(path / ".git/hooks/pre-push", '"$TEST_WORLD/pause" competing')
     env = dict(ENV, HOME=str(other), XDG_DATA_HOME=str(other / "data"),
+               SENDOFF_DB=str(other / "test.db"),
                PATH=str(other / "bin") + os.pathsep + ENV["PATH"])
     a = cli("plan", "race")["id"]
     b = json.loads(subprocess.run([EXE, "--json", "plan", "race"], cwd=other, env=env,
@@ -938,6 +943,136 @@ def refresh():
     assert not cli("run", plan_id)["changed"]
     assert (HOME / "calls").read_text() == reads
     assert len(calls(["gh", "workflow", "run"])) == 2
+
+
+def parallel_plans():
+    programs()
+    pause_points()
+    names = ("parser", "parser-cli")
+    ENV.update(SHARED_TAP=" ".join(names), RELEASE_WAIT_LIMIT="90")
+    for name in names:
+        checkout(name, 'needs = ["common"]')
+    ids = [cli("plan", name)["id"] for name in names]
+    procs = [start(plan_id, "dispatch") for plan_id in ids]
+    try:
+        for name, proc in zip(names, procs):
+            await_pause(proc, HOME / name)
+        for plan_id in ids:
+            [row] = cli("status", plan_id)["repositories"]
+            assert (row["state"], row["step"]) == ("running", "dispatch"), row
+    finally:
+        for name in names:
+            (HOME / name).mkdir(exist_ok=True)
+            (HOME / name / "go").touch()
+        answers = [proc.communicate(timeout=60) for proc in procs]
+    runs = []
+    for name, proc, (out, err) in zip(names, procs, answers):
+        assert proc.returncode == 0, (out, err)
+        [row] = json.loads(out)["repositories"]
+        [run] = published(name)["runs"]
+        assert row["state"] == "done" and row["run"] == str(run["databaseId"]), row
+        runs.append(run)
+    assert runs[0]["databaseId"] != runs[1]["databaseId"]
+    overlap = min(r["viewed"] for r in runs) - max(r["dispatched"] for r in runs)
+    assert overlap > 0, runs
+    print(f"two plans overlapped at the tap for {overlap:.3f}s")
+
+
+def busy(plan_id, repo, holder, *args):
+    before = cli(*args, "status", plan_id)
+    calls_before = (HOME / "calls").read_bytes()
+    fault = cli(*args, "run", plan_id, code=1)["faults"][0]
+    assert fault["code"] == "busy" and repo in fault["message"], fault
+    assert holder in fault["message"] and "status" in fault["fix"], fault
+    assert cli(*args, "status", plan_id) == before
+    assert (HOME / "calls").read_bytes() == calls_before
+
+
+def reservations():
+    import fcntl
+    programs()
+    pause_points()
+    tool, parent = stamped_tool()
+    free = checkout("free")
+    checkout("consumer", 'needs = ["tool"]')
+    owner = cli("plan", "tool")["id"]
+    contender = cli("plan", "free", "tool")["id"]
+    consumer = cli("plan", "consumer")["id"]
+    other = ("--db", str(HOME / "other.db"))
+    another = cli(*other, "plan", "tool")["id"]
+    old = Path(ENV["SENDOFF_DB"] + ".run.lock")
+    with old.open("a") as legacy:
+        fcntl.flock(legacy, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert cli("run", owner, code=1)["faults"][0]["code"] == "busy"
+        assert git(tool, "rev-parse", "HEAD") == parent
+    proc = start(owner, "gate")
+    try:
+        await_pause(proc)
+        stamp = git(tool, "rev-parse", "HEAD")
+        assert stamp != parent
+        for plan_id in (contender, owner, consumer):
+            busy(plan_id, "tool", owner)
+        busy(another, "tool", owner, *other)
+        assert git(tool, "rev-parse", "HEAD") == stamp and not tagged(free)
+        assert "free" not in (HOME / "steps").read_text()
+        with old.open("a") as legacy:
+            try:
+                fcntl.flock(legacy, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                raise AssertionError("an older sendoff could start")
+            except BlockingIOError:
+                pass
+        proc.kill()
+        proc.wait(timeout=10)
+        # The paused gate child still exists. Only the parent can own the lock.
+        assert cli("run", owner)["ok"]
+        assert git(tool, "rev-parse", "HEAD") == stamp
+    finally:
+        (HOME / "go").touch()
+        proc.communicate(timeout=30)
+    # Refusal is symmetric. A consumer already using the tool protects it
+    # against a publisher from another store, even without a shared checkout.
+    proc = start(consumer, "gate")
+    try:
+        await_pause(proc)
+        busy(another, "tool", consumer, *other)
+    finally:
+        (HOME / "go").touch()
+        out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 0, (out, err)
+
+
+def brew_race():
+    programs()
+    pause_points()
+    checkout("first")
+    checkout("second")
+    (HOME / "installed").mkdir()
+    (HOME / "installed/second").write_text("1.9.9")
+    other = ("--db", str(HOME / "other.db"))
+    a = cli("plan", "first")["id"]
+    b = cli(*other, "plan", "second")["id"]
+    first = start(a, "install")
+    procs = [first]
+    try:
+        await_pause(first)
+        second = start(b, "", dict(ENV, SENDOFF_DB=other[1]))
+        procs.append(second)
+        until = time.monotonic() + 30
+        while True:
+            [row] = cli(*other, "status", b)["repositories"]
+            if row["step"] == "waiting for Homebrew":
+                break
+            assert second.poll() is None and time.monotonic() < until, row
+            time.sleep(.03)
+        assert published("second")["version"] == "1.9.10"
+        assert "brew list second" not in (HOME / "steps").read_text()
+    finally:
+        (HOME / "go").touch()
+        answers = [proc.communicate(timeout=30) for proc in procs]
+    assert all(proc.returncode == 0 for proc in procs), answers
+    steps = (HOME / "steps").read_text()
+    assert steps.index("brew --prefix first") < steps.index("brew list second"), steps
+    assert "brew update\nbrew upgrade second\n" in steps, steps
 
 
 def batch():

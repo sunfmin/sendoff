@@ -75,9 +75,20 @@ async fn saved_batch(
       create_mode=OpenOrCreate,
     )
     defer lock.close()
-    guard lock.try_lock(Exclusive) else {
-      return @release.refuse(Busy, "a release is already running")
+    // Older versions hold this exclusively and know no repository names.
+    guard lock.try_lock(Shared) else {
+      return @release.refuse(Busy, "an older sendoff is running in this store")
     }
+    guard load(store, id) is Some(snapshot) else {
+      return @release.refuse(UnknownPlan, "no matching plan in this store")
+    }
+    let held = match reserve(snapshot) {
+      Err(refusal) => return refusal
+      Ok(file) => file
+    }
+    defer held.close()
+    // A previous run may have finished between reading the immutable plan
+    // and obtaining its names. Only trust progress read after admission.
     guard load(store, id) is Some(batch) else {
       return @release.refuse(UnknownPlan, "no matching plan in this store")
     }
