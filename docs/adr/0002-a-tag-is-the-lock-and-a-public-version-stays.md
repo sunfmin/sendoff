@@ -1,8 +1,8 @@
 # A tag is the lock, and a public version stays
 
 - Only a commit on origin's default branch is released. `sendoff` pushes two things: the commit that sets the version, where a repository keeps it in a file, and the tag. Neither is ever forced.
-- The gate must be green on that very commit. With no record of a pass, `sendoff` runs it through `greenlight`. A red gate stops the release before anything is pushed.
-- The tag on origin is the lock between machines. Whoever pushes it first releases. A version whose tag is on another commit is refused, naming that commit.
+- The gate must be green on that very commit. With no record of a pass, `sendoff` runs it through `greenlight`. A red gate stops that repository before either push.
+- The tag on origin is the lock between machines. Whoever pushes it first releases. A version whose tag is on another commit is refused, naming that commit. ADR 0004 covers local reservations.
 - A version that became public is never deleted or overwritten: someone may have installed it. The fix is the next version. A version that failed before it was public loses the tag this run pushed, never one that was there before.
 - When GitHub gives no runner, it waits 30 minutes at most, tries once more, then stops and says it was the runner and not the code.
 - What happened is read again from origin, the tap and the workflow's runs. The store holds plans and progress, so an interrupted batch goes on, and a version that is out is skipped.

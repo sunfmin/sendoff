@@ -2,7 +2,9 @@
 
 `sendoff` plans releases of command-line tools through a Homebrew tap. Review the commits, versions and dependency order before confirming a plan. An agent should release only when the owner asks.
 
-A run gates each release, publishes it and verifies the local installation before starting dependent tools. After an interruption, use the same plan id to continue.
+Independent tools release in parallel, within a plan or in separate processes. Each dependent waits for its prerequisites to be published, installed and checked. Gates queue through greenlight and Homebrew installs one tool at a time.
+
+If two plans would release the same tool or change a tool the other needs, the second gets `busy`. Check the holding plan with `sendoff status <id>` and retry when it finishes. After an interruption, use the same plan id to continue.
 
 ## Use
 

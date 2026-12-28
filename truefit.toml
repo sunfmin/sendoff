@@ -113,8 +113,8 @@ check = ["test a failing gate is on the exact version commit and prevents every 
 [[promise]]
 name = "stale-plan"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:7"
-says = "If an untagged repository has moved, the plan is void and says what moved."
-check = ["test a moved checkout voids confirmation before any gate or push","test a missing or edited contract voids a confirmed plan before any gate","test gate and build changes to the reviewed tree invalidate the batch before its first push"]
+says = "If an untagged repository has moved, the remaining untagged work is void and the answer says what moved."
+check = ["test a moved checkout voids confirmation before any gate or push","test a missing or edited contract voids a confirmed plan before any gate","test gate and build changes to the reviewed tree invalidate the batch before its first push","test a changed checkout cannot strand concurrent tags or delete the successful sibling on restart"]
 
 [[promise]]
 name = "no-automatic-release"
@@ -167,7 +167,7 @@ check = ["test a failing gate is on the exact version commit and prevents every 
 [[promise]]
 name = "no-push-on-red"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:4"
-says = "A red gate stops the release before anything is pushed."
+says = "A red gate stops that repository before either push."
 check = ["test a failing gate is on the exact version commit and prevents every push","test a release failure blocks only its dependents until the new local command answers with its version"]
 
 [[promise]]
@@ -272,7 +272,7 @@ name = "source-and-tap"
 source = "docs/adr/0002-a-tag-is-the-lock-and-a-public-version-stays.md:9"
 says = "An active, successful or published source build protects its tag. The tap can still retry once for a missing runner if its own run ended without publication and no other tap run is active."
 check = ["test a source run or archive protects its tag without spending the tap runner retry","test even a red run preserves a public version, an active source run and uncertain visibility","test neither an existing tag nor a possible publication can be undone"]
-why = "The store lock serializes attempts by the tag owner. The retry decision is a pure function of the tap result, tag owner and attempt number. No order of source changes can affect it. The policy proof and exhaustive test cover both values of the source flag for every combination of tap facts. The real CLI also runs with active, finished and published source builds."
+why = "The tool reservation serializes attempts by the tag owner. The retry decision is a pure function of the tap result, tag owner and attempt number. No order of source changes can affect it. The policy proof and exhaustive test cover both values of the source flag for every combination of tap facts. The real CLI also runs with active, finished and published source builds."
 why_forever = true
 
 [[promise]]
@@ -382,3 +382,53 @@ name = "after-resume"
 source = "docs/adr/0003-each-repository-names-what-it-needs.md:13"
 says = "Resuming the same id repeats only that step for this repository."
 check = ["test a failed or timed out after step leaves dependents free and resumes alone"]
+
+[[promise]]
+name = "independent-releases"
+source = "docs/adr/0004-parallel-releases.md:5"
+says = "Independent plans and independent repositories in a plan can release in parallel."
+check = ["test two plans overlap at the tap and adopt only their own dispatch","test independent releases in one plan overlap and a dependent waits only for its own prerequisite"]
+why = "One observed overlap proves this capability. Both tests hold the real CLI at two accepted dispatches until both are visible. A serial implementation cannot reach that point. The batch test also releases just one dispatch and requires its dependent to start while the other stays held."
+why_forever = true
+
+[[promise]]
+name = "conflicting-plans"
+source = "docs/adr/0004-parallel-releases.md:7"
+says = "A second run that conflicts gets `busy` with the tool and holding plan id."
+check = ["test busy names the repository and plan before changes and a kill frees it even with a live child"]
+
+[[promise]]
+name = "external-needs"
+source = "docs/adr/0004-parallel-releases.md:8"
+says = "External `needs` reserve shared use. Two plans can use the same installed tool. Refuse a conflicting release in either direction."
+check = ["test busy names the repository and plan before changes and a kill frees it even with a live child","test two plans overlap at the tap and adopt only their own dispatch"]
+
+[[promise]]
+name = "reservation-lifetime"
+source = "docs/adr/0004-parallel-releases.md:9"
+says = "A kernel lock on the plan file keeps the reservations alive until exit. The next admission discards unlocked files. Hold a shared lock on `<db>.run.lock` throughout."
+check = ["test busy names the repository and plan before changes and a kill frees it even with a live child"]
+
+[[promise]]
+name = "tag-recovery"
+source = "docs/adr/0004-parallel-releases.md:10"
+says = "A moved checkout voids untagged work. A matching tag already on origin still permits recovery under ADR 0002."
+check = ["test a changed checkout cannot strand concurrent tags or delete the successful sibling on restart","test gate and build changes to the reviewed tree invalidate the batch before its first push"]
+
+[[promise]]
+name = "progress-by-repository"
+source = "docs/adr/0004-parallel-releases.md:11"
+says = "Each task writes its own progress row and change record in one short SQLite transaction."
+check = ["test independent releases in one plan overlap and a dependent waits only for its own prerequisite"]
+
+[[promise]]
+name = "one-homebrew-operation"
+source = "docs/adr/0004-parallel-releases.md:12"
+says = "Serialize Homebrew from `brew list` through `brew --prefix`, including update and upgrade together or install."
+check = ["test two finished publications share Homebrew even across different stores","test sibling tasks serialize their Homebrew calls in the same process"]
+
+[[promise]]
+name = "tap-run-identity"
+source = "docs/adr/0004-parallel-releases.md:13"
+says = "Match the tap workflow by its exact tool and tag title and a newer run id than the one seen before dispatch."
+check = ["test two plans overlap at the tap and adopt only their own dispatch","test independent releases in one plan overlap and a dependent waits only for its own prerequisite"]

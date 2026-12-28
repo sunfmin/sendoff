@@ -1,6 +1,6 @@
 # Each repository names what it needs
 
-- A repository carries a small file that says how it is released, and which other tools its gate runs. `sendoff` computes the order from these. There is no central list to keep in step.
+- A repository carries a small file that says how it is released, and which other tools its gate runs. `sendoff` computes the order from these. There is no central list to keep in step. Independent tools can run in parallel (ADR 0004).
 - A new version is installed on this machine and its `--version` checked before what depends on it is released. Other machines are left alone.
 - If a repository fails before its installed version is confirmed, its dependents stop. The others go on, and the answer reports all of them.
 - A repository keeps its `build`. One that signs and publishes by itself keeps `publish` too and gets its own credentials. `sendoff` handles no signing key.

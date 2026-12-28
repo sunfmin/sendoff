@@ -33,7 +33,8 @@ pub impl @help.Table for Fault with fn help(self) {
   match self {
     Contract => "Check the repository file, executable build and its outputs."
     UnknownPlan => "Plan first or supply the id and store used by the plan."
-    Busy => "A run is in progress on this machine. Check its status."
+    Busy =>
+      "Check the active plan with sendoff status and retry when it finishes."
     Unavailable =>
       "A local tool or directory was unavailable. Check the host and path."
   }

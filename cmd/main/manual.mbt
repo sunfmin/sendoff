@@ -42,7 +42,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|If the latest public version lacks its origin tag, restore the tag and plan again. The refusal gives the command using the source commit from the tap release's `SOURCE.txt` when available. Otherwise find that commit first. If the highest origin tag lacks a public release, resume its plan first. Fetch missing history yourself. No checkout, tag, workflow or installation changes here.
           #|
-          #|Read [the repository contract](help:repository) first. Order follows `needs` among the requested tools. Other prerequisites must already be available to their gates. A cycle, a missing file, changes in the checkout, a conflicting tag, an unexpected branch, a different origin tip or no new commits leave a reason beside the repository. Inspect every refusal before confirming. Independent entries can still run.
+          #|Read [the repository contract](help:repository) first. The order puts each requested prerequisite before the tools that need it. Independent releases can finish in either order. Other prerequisites must already be available to their gates. A cycle, a missing file, changes in the checkout, a conflicting tag, an unexpected branch, a different origin tip or no new commits leave a reason beside the repository. Inspect every refusal before confirming. Independent entries can still run.
           #|
           #|An unchanged prerequisite with a public release and matching formula can satisfy a new plan. It shows the same `from` and `to` and stays out of the release order. `run` verifies it and installs it locally if needed before starting dependents.
           #|
@@ -81,7 +81,11 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Confirm an id to release the planned versions, or continue that run after an interruption.
           #|
-          #|Run only when the owner asks. Completed releases are skipped except for an owed `after` step. A changed checkout or origin before tagging voids the plan. Plan again. `run` rechecks public versions before the version commit, build, tag push and publication.
+          #|Run only when the owner asks. Independent repositories release in parallel within one plan and across separate invocations. Results stay in plan order. Progress lines on stderr name the repository and can interleave.
+          #|
+          #|Before release work, `run` reserves the plan's tool names across stores under the same home directory. If two plans release the same tool, or one releases a tool the other needs, the second gets `busy` with the tool and holding plan id. Check `sendoff status <id>` in that plan's store and retry when it finishes. An older sendoff running in this store blocks the whole run and cannot identify its plan. Locks end when the process exits.
+          #|
+          #|Completed releases are skipped except for an owed `after` step. A changed checkout or origin before tagging voids the untagged work. Resume the same id for tags it already owns and plan again for the rest. `run` rechecks public versions before the version commit, build, tag push and publication.
           #|
           #|`sendoff` runs `greenlight run ./gate.sh` on the version commit unless the plan records a pass on it. If the run fails before the push, it undoes the version commit only at a clean, unpushed tip. After an uncertain push or a checkout change, inspect the reported commit and preserve local changes before planning again.
           #|
@@ -93,7 +97,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|If a dispatch reply is lost, `sendoff` looks for the run. If none appears, the result shows the exact `gh workflow run` command. Only use it after confirming the request never started and nothing was published. Resume the same id to adopt the new run.
           #|
-          #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install through Homebrew. For an existing installation, run `brew update` before `brew upgrade`. Check `--version` on this machine before releasing dependents. A failure blocks those dependents. The rest continue. Progress goes to stderr.
+          #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install through Homebrew, one tool at a time. For an existing installation, run `brew update` before `brew upgrade`. Check `--version` on this machine before releasing dependents. A failure blocks those dependents. The rest continue.
           #|
           #|The optional `after` step needs a clean checkout at the released commit. It has a separate limit of {const:after} seconds per attempt. `RELEASE_AFTER_LIMIT` can shorten it. If the checkout has moved or the step fails, the release stays `done` and dependents continue. The result names the step and reason. Resume the same id with the released commit checked out to repeat just that step for this repository.
           #|
@@ -116,6 +120,8 @@ impl @help.Command for Command with fn help(self) {
         group=read,
         text=(
           #|Read one plan's saved progress, by default the most recent plan.
+          #|
+          #|Supply the plan id when following several releases. Several repositories can be `running` together. The step `waiting for Homebrew` means another local installation has the lock.
           #|
           #|No network or release. Each repository has its version, state (`planned`, `running`, `done`, `failed`, `blocked`, `void` or `refused`), last step, reason, run id and any `warning` after publication. `cursor` follows the change log. An unknown id is refused. Only `run` refreshes remote facts.
           #|
@@ -216,7 +222,7 @@ fn manual() -> @help.Help[Command] {
   @help.Help::new(
     @core.binary,
     text=(
-      #|Release command-line tools through a Homebrew tap in dependency order.
+      #|Release independent command-line tools in parallel through a Homebrew tap, respecting their dependencies.
       #|
       #|There is no daemon. An agent must release only when the owner asks. This program cannot distinguish the owner from an agent. Read `sendoff <command> --help` before first use. Start with `sendoff doctor`, then `sendoff plan <repo>...`. Review its commits, versions, refusals and order before `sendoff run <id>`.
       #|
@@ -271,4 +277,4 @@ let repository =
   #|
   #|With either publisher, `after = "scoop"` tells `run` to call `packaging/release.sh scoop vX.Y.Z` in the checkout once the new public version is verified, installed and answers `--version`. Make it safe to repeat after an interruption. Use one word of lowercase letters (`[a-z]+`). The script reserves `build` and `publish`. The offline check validates the word without running the step.
   #|
-  #|For example, `needs = ["parser"]` on its own makes the gate wait for the new parser when both appear in the batch. Run `sendoff check` in the gate.
+  #|For example, `needs = ["parser"]` delays the gate until parser is installed and its version checked when both appear in the plan. Otherwise keep parser installed. Several plans can use it together. A separate plan releasing parser conflicts with either use and the later run gets `busy`. Run `sendoff check` in the gate.

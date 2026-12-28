@@ -11,7 +11,8 @@ test "help reserves confirmation for the owner and gives the release contract" {
       "no daemon", "RELEASE_EXECUTION_LIMIT", "gh workflow run", "brew update", "unpublished tag",
       "unchanged prerequisite", "warning", "unpushed tip", "SOURCE.txt", "every public version",
       "tap tag", "uncertain push", "after = \"scoop\"", "packaging/release.sh scoop vX.Y.Z",
-      "RELEASE_AFTER_LIMIT", "after scoop", "full output",
+      "RELEASE_AFTER_LIMIT", "after scoop", "full output", "in parallel", "holding plan",
+      "waiting for Homebrew", "older sendoff",
     ] {
     assert_true(all.contains(word), msg=word)
   }
