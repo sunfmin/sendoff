@@ -11,6 +11,8 @@ pub(all) enum Request {
   Run(id~ : String, dry_run~ : Bool)
   /// `status`, as `--help` says.
   Status(id~ : String?)
+  /// `nightly`, as `--help` says.
+  Nightly(NightlyVerb)
   /// `check`, as `--help` says.
   Check(dir~ : String?, tag~ : String?)
   /// `doctor`, as `--help` says.
@@ -19,6 +21,20 @@ pub(all) enum Request {
   Changes(since~ : String?)
   /// `db`, as `--help` says.
   Db(DbVerb)
+}
+
+///|
+/// The verbs of `nightly`.
+#derive(Eq, Debug)
+pub(all) enum NightlyVerb {
+  /// `nightly run`: Release what is new now, as the agent does.
+  Run(root~ : String?, dry_run~ : Bool)
+  /// `nightly on`: Start it every night.
+  On(at~ : String, root~ : String?, dry_run~ : Bool)
+  /// `nightly off`: Stop starting it.
+  Off(dry_run~ : Bool)
+  /// `nightly status`: Say whether it is on and how the last night went.
+  Status
 }
 
 ///|
@@ -39,6 +55,13 @@ pub impl ToJson for Request with fn to_json(self) {
     Run(id~, dry_run~) =>
       @help.tagged("run", [("id", ToJson::to_json(id)), ("dry_run", ToJson::to_json(dry_run))])
     Status(id~) => @help.tagged("status", [("id", @help.nullable(id))])
+    Nightly(Run(root~, dry_run~)) =>
+      @help.tagged("nightly", [("root", @help.nullable(root)), ("dry_run", ToJson::to_json(dry_run))], verb="run")
+    Nightly(On(at~, root~, dry_run~)) =>
+      @help.tagged("nightly", [("at", ToJson::to_json(at)), ("root", @help.nullable(root)), ("dry_run", ToJson::to_json(dry_run))], verb="on")
+    Nightly(Off(dry_run~)) =>
+      @help.tagged("nightly", [("dry_run", ToJson::to_json(dry_run))], verb="off")
+    Nightly(Status) => @help.tagged("nightly", [], verb="status")
     Check(dir~, tag~) =>
       @help.tagged("check", [("dir", @help.nullable(dir)), ("tag", @help.nullable(tag))])
     Doctor => @help.tagged("doctor", [])
@@ -59,6 +82,13 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("run", None) =>
       Run(id=fields.need("id"), dry_run=fields.or("dry_run", false))
     ("status", None) => Status(id=fields.optional("id"))
+    ("nightly", Some("run")) =>
+      Nightly(Run(root=fields.optional("root"), dry_run=fields.or("dry_run", false)))
+    ("nightly", Some("on")) =>
+      Nightly(On(at=fields.or("at", "02:00"), root=fields.optional("root"), dry_run=fields.or("dry_run", false)))
+    ("nightly", Some("off")) =>
+      Nightly(Off(dry_run=fields.or("dry_run", false)))
+    ("nightly", Some("status")) => Nightly(Status)
     ("check", None) =>
       Check(dir=fields.optional("dir"), tag=fields.optional("tag"))
     ("doctor", None) => Doctor

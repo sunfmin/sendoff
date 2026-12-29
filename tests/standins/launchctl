@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""One user's launchd. It keeps what was loaded, and starts nothing itself."""
+import os
+from pathlib import Path
+import plistlib
+import sys
+
+home = Path(os.environ["HOME"])
+action, target = sys.argv[1:3]
+if target == "system/sendoff.absent":
+    sys.exit(113)
+state = home / "loaded.plist"
+domain = f"user/{os.getuid()}"
+with (home / "launchctl").open("a") as log:
+    print(*sys.argv[1:], file=log)
+if action == "bootstrap":
+    assert target == domain
+    if state.exists():
+        sys.exit(5)
+    text = Path(sys.argv[3]).read_bytes()
+    agent = plistlib.loads(text)
+    assert sys.argv[3] == str(home / "Library/LaunchAgents" / (agent["Label"] + ".plist"))
+    state.write_bytes(text)
+else:
+    if not state.exists():
+        sys.exit(113)
+    label = plistlib.loads(state.read_bytes())["Label"]
+    assert target == f"{domain}/{label}"
+    if action == "print":
+        going = (home / "going").exists()
+        print(f"{target} = {{\n\tstate = {'running' if going else 'not running'}\n}}")
+    elif action == "bootout":
+        state.unlink()
+    else:
+        sys.exit(2)

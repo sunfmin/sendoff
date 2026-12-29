@@ -3,6 +3,7 @@ enum Command {
   Plan
   Run
   Status
+  Nightly
   Check
   Doctor
   Changes
@@ -131,6 +132,57 @@ impl @help.Command for Command with fn help(self) {
         ),
         args=[plan_id(required=false)],
       )
+    Nightly =>
+      @help.CommandHelp::new(
+        "nightly",
+        group=agent,
+        text=(
+          #|Release every tool with new commits each night, with nobody present, or see how the last night went.
+          #|
+          #|`sendoff nightly status` is the one to read in the morning. It says whether the agent is on, when it runs next and what the last night did with each tool: `released`, `not_released` with the reason, and `owed` for a tool that is out but whose `after` step failed. A tool with nothing new is not listed. Read `sendoff status <plan>` for the whole reason and resume that plan with `sendoff run <plan>`, or leave it for the next night.
+          #|
+          #|`sendoff nightly on` and `off` need the owner's word. `on` writes one LaunchAgent for this user and loads it, `off` unloads and removes it. Repeating either changes nothing. Neither interrupts a night that is running, they answer `busy`. launchd runs a missed night when the Mac wakes. A Mac that was off skips it.
+          #|
+          #|launchd gives a program almost no environment. `on` asks the login shell for `PATH`, `LANG`, the `XDG` directories and `GH_CONFIG_DIR` and writes only those into the agent. It refuses if a release tool is missing from that `PATH` or if `gh` is not signed in without a token from the environment. Run `on` again after changing the login shell's `PATH`. The agent runs the `sendoff` that ran `on`, by the path it was called with.
+          #|
+          #|`sendoff nightly run` is what the agent starts. It takes every checkout directly under the root that tracks a `sendoff.toml`. First it continues each plan that a run began and did not finish, unless a later run took up the same tools. A plan that was only saved is left alone. Then it plans the next patch of each tool with new commits and runs that plan as `sendoff run` does. A refused tool stops only what needs it. A tool that failed tonight is not tried again on the same commit. If another run holds one of the tools, the night ends with `busy`.
+          #|
+          #|`ok` is false if a release that started did not finish. Refused tools and a night with nothing to release leave it true. `run --dry-run` reads the same facts, answers `would_release` and the plans it `continues`, and saves nothing. It cannot foresee a red gate. A tool halfway through its release can still show as refusing what needs it. A release is irreversible.
+          #|
+          #|The agent writes to `~/Library/Logs/sendoff/nightly.log`.
+          #|
+          #|`status`: `{"on":true,"next":"2030-01-02 02:00","last":{"started":"2030-01-01 02:00","ended":"2030-01-01 02:41","ok":false,"released":{"parser":"1.9.10"},"not_released":{"editor":"dirty checkout, commit or move the changes","tool":"failed at 0.3.1: gate failed on … (plan …)"}}}`
+          #|
+          #|`run` answers what `last` holds, with `changed`. `on` answers `{"changed":true,"at":"02:00","file":"…","undo":["sendoff nightly off"]}`, `off` the same without `at`, and `on --dry-run` adds the file's text as `agent`.
+        ),
+        args=[
+          @help.Arg::positional("verb", help="What to do.", values=[
+            ("run", "Release what is new now, as the agent does."),
+            ("on", "Start it every night."),
+            ("off", "Stop starting it."),
+            ("status", "Say whether it is on and how the last night went."),
+          ]),
+          @help.Arg::option(
+            "at",
+            help="Local time HH:MM.",
+            default="02:00",
+            field=Text,
+            verbs=["on"],
+          ),
+          @help.Arg::option(
+            "root",
+            help="Directory containing the checkouts. Defaults to ~/Developments.",
+            field=Optional(Text),
+            verbs=["run", "on"],
+          ),
+          @help.Arg::flag(
+            "dry-run",
+            help="Answer what it would do and change nothing.",
+            field=Switch,
+            verbs=["run", "on", "off"],
+          ),
+        ],
+      )
     Check =>
       @help.CommandHelp::new(
         "check",
@@ -224,7 +276,7 @@ fn manual() -> @help.Help[Command] {
     text=(
       #|Release independent command-line tools in parallel through a Homebrew tap, respecting their dependencies.
       #|
-      #|There is no daemon. An agent must release only when the owner asks. This program cannot distinguish the owner from an agent. Read `sendoff <command> --help` before first use. Start with `sendoff doctor`, then `sendoff plan <repo>...`. Review its commits, versions, refusals and order before `sendoff run <id>`.
+      #|There is no daemon. An agent must release only when the owner asks. Only `sendoff nightly on` lets this Mac release by itself, once a night. This program cannot distinguish the owner from an agent. Read `sendoff <command> --help` before first use. Start with `sendoff doctor`, then `sendoff plan <repo>...`. Review its commits, versions, refusals and order before `sendoff run <id>`.
       #|
       #|Use a Mac with git, an authenticated gh, Homebrew, greenlight and the developer tools. This machine stores plans and progress in SQLite at `$XDG_DATA_HOME/sendoff/sendoff.db` (under `~/.local/share` by default). Opening the store migrates it.
       #|
@@ -241,7 +293,7 @@ fn manual() -> @help.Help[Command] {
         env="SENDOFF_DB",
       ),
     ],
-    commands=[Plan, Run, Status, Check, Doctor, Changes, Db, Help],
+    commands=[Plan, Run, Status, Nightly, Check, Doctor, Changes, Db, Help],
   )
   .topic(@help.Topic::new("repository", repository))
   .table("refusal", @core.Refusal::all())

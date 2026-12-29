@@ -13,25 +13,28 @@ fn database(given : String) -> String {
 async fn doctor(db : String) -> @core.Answer {
   let opened = @service.handle(Doctor, db~)
   guard opened is Doctor(_) else { return opened }
-  Doctor(findings=host_tools())
+  Doctor(findings=host_tools(@env.get_env_var("PATH").unwrap_or("")))
 }
 
 ///|
-async fn host_tools() -> FixedArray[@core.Finding] {
+async fn found(name : String, path : String) -> String? {
+  for dir in path.split(":") {
+    let file = "\{dir}/\{name}"
+    if dir != "" && (@fs.can_execute(file) catch { _ => false }) {
+      return Some(file)
+    }
+  }
+  None
+}
+
+///|
+async fn host_tools(path : String) -> FixedArray[@core.Finding] {
   let findings = []
-  let paths = @env.get_env_var("PATH").unwrap_or("").split(":").to_array()
   for
     name in [
       "git", "gh", "brew", "greenlight", "lipo", "codesign", "curl", "tar", "shasum",
     ] {
-    let mut found = false
-    for path in paths {
-      if path != "" && (@fs.can_execute("\{path}/\{name}") catch { _ => false }) {
-        found = true
-        break
-      }
-    }
-    if !found {
+    if found(name, path) is None {
       findings.push(@core.Finding::{
         finding: "\{name} is missing",
         fix: "install \{name} and put it on PATH",
@@ -63,6 +66,22 @@ pub async fn handle(
       Status(id~) => return saved_batch(db, id, false, true)
       Run(id~, dry_run~) => return saved_batch(db, Some(id), true, dry_run)
       Check(dir~, tag~) => return check(dir.unwrap_or("."), tag)
+      Nightly(Run(root~, dry_run~)) => return nightly(db, root, dry_run)
+      Nightly(On(at~, root~, dry_run~)) => {
+        guard @policy.time(at) is Some(at) else {
+          return @release.answer(
+            ToJson::to_json(
+              @core.Answer::usage(
+                "--at takes a time HH:MM on a 24-hour clock",
+                command="nightly",
+              ),
+            ),
+          )
+        }
+        return nightly_on(db, at, root, dry_run)
+      }
+      Nightly(Off(dry_run~)) => return nightly_off(dry_run)
+      Nightly(Status) => return nightly_status(db)
     }
     @release.answer(ToJson::to_json(answer))
   } catch {

@@ -86,6 +86,17 @@ name = "reject-invalid-option-without-a-url"
 fault = "bad-option"
 args = ["--invalid-argument"]
 
+[[standin]]
+name = "launchctl"
+run = ["tests/standins/launchctl"]
+real = ["launchctl"]
+faults = ["missing"]
+
+[[standin.case]]
+name = "print-an-agent-that-is-not-loaded"
+fault = "missing"
+args = ["print", "system/sendoff.absent"]
+
 [[promise]]
 name = "cli-only"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:5"
@@ -119,8 +130,8 @@ check = ["test a moved checkout voids confirmation before any gate or push","tes
 [[promise]]
 name = "no-automatic-release"
 source = "docs/adr/0001-a-plan-the-owner-confirms.md:8"
-says = "There is no daemon and nothing starts by itself."
-check = ["test a saved plan lists numeric ranges and gates in dependency order"]
+says = "There is no daemon. Nothing starts by itself except the nightly release the owner turned on (ADR 0005)."
+check = ["test nightly on and off are repeatable, keep tokens out and never stop a running night","test a saved plan lists numeric ranges and gates in dependency order"]
 
 [[promise]]
 name = "owner-request"
@@ -432,3 +443,76 @@ name = "tap-run-identity"
 source = "docs/adr/0004-parallel-releases.md:13"
 says = "Match the tap workflow by its exact tool and tag title and a newer run id than the one seen before dispatch."
 check = ["test two plans overlap at the tap and adopt only their own dispatch","test independent releases in one plan overlap and a dependent waits only for its own prerequisite"]
+
+[[promise]]
+name = "nightly-agent"
+source = "docs/adr/0005-a-release-every-night.md:7"
+says = "`on` and `off` are repeatable and never interrupt a running night, because unloading the agent would kill a release."
+check = ["test nightly on and off are repeatable, keep tokens out and never stop a running night"]
+
+[[promise]]
+name = "nightly-tools"
+source = "docs/adr/0005-a-release-every-night.md:8"
+says = "A tool with nothing new is no fault and is left out of the plan."
+check = ["test a night with nothing new succeeds and leaves no plan","test a night releases what is new, names each refusal and leaves an unconfirmed plan alone"]
+
+[[promise]]
+name = "nightly-refusals"
+source = "docs/adr/0005-a-release-every-night.md:9"
+says = "A refused tool stays in the plan, so its reason is kept and only what needs it stops."
+check = ["test a night releases what is new, names each refusal and leaves an unconfirmed plan alone"]
+
+[[promise]]
+name = "nightly-continue"
+source = "docs/adr/0005-a-release-every-night.md:10"
+says = "Continue a plan that a run began before planning anew."
+check = ["test a night continues a begun plan and an owed step before it plans anew","test a killed night says so and the next one continues its plan"]
+
+[[promise]]
+name = "nightly-unconfirmed"
+source = "docs/adr/0005-a-release-every-night.md:10"
+says = "A plan that was only saved still waits for the owner."
+check = ["test a night releases what is new, names each refusal and leaves an unconfirmed plan alone"]
+
+[[promise]]
+name = "nightly-one-try"
+source = "docs/adr/0005-a-release-every-night.md:11"
+says = "A tool that failed tonight is not tried twice on the same commit."
+why = "one process goes through the plans one after another, and the reservation of ADR 0004 keeps every other run out"
+check = ["test a red gate at night stops only its dependents and is tried once a night until its commit changes"]
+
+[[promise]]
+name = "nightly-given-back"
+source = "docs/adr/0005-a-release-every-night.md:11"
+says = "If its tag was given back, the plan cannot go on and the next night plans it again."
+check = ["test a version whose tag was given back is planned again with what it blocked"]
+
+[[promise]]
+name = "nightly-busy"
+source = "docs/adr/0005-a-release-every-night.md:12"
+says = "The night ends with `busy` if another plan holds one of its tools."
+check = ["test a night ends with busy while another plan holds a tool"]
+
+[[promise]]
+name = "nightly-environment"
+source = "docs/adr/0005-a-release-every-night.md:13"
+says = "`on` proves that the tools are there and that `gh` signs in without one."
+check = ["test nightly on and off are repeatable, keep tokens out and never stop a running night"]
+
+[[promise]]
+name = "nightly-record"
+source = "docs/adr/0005-a-release-every-night.md:15"
+says = "What became of them stays in the plans, so a plan resumed in the morning shows as it is now."
+check = ["test a night continues a begun plan and an owed step before it plans anew"]
+
+[[promise]]
+name = "nightly-release"
+source = "docs/adr/0005-a-release-every-night.md:5"
+says = "this Mac releases every tool with new commits each night, with nobody and no AI present."
+check = ["test a night releases what is new, names each refusal and leaves an unconfirmed plan alone","test nightly on and off are repeatable, keep tokens out and never stop a running night"]
+
+[[promise]]
+name = "daytime-request"
+source = "docs/adr/0005-a-release-every-night.md:5"
+says = "During the day ADR 0001 still holds, and an agent releases only when the owner asks."
+check = ["test help reserves confirmation for the owner and gives the release contract"]

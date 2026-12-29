@@ -18,4 +18,10 @@ pub let migrations : Array[String] = [
     #|  PRIMARY KEY (plan_id, repo)
     #|);
   ),
+  (
+    #|CREATE TABLE nights (
+    #|  id INTEGER PRIMARY KEY,
+    #|  night TEXT NOT NULL
+    #|);
+  ),
 ]

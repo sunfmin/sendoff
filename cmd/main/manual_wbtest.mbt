@@ -12,7 +12,8 @@ test "help reserves confirmation for the owner and gives the release contract" {
       "unchanged prerequisite", "warning", "unpushed tip", "SOURCE.txt", "every public version",
       "tap tag", "uncertain push", "after = \"scoop\"", "packaging/release.sh scoop vX.Y.Z",
       "RELEASE_AFTER_LIMIT", "after scoop", "full output", "in parallel", "holding plan",
-      "waiting for Homebrew", "older sendoff",
+      "waiting for Homebrew", "older sendoff", "sendoff nightly status", "sendoff nightly on",
+      "nightly.log",
     ] {
     assert_true(all.contains(word), msg=word)
   }

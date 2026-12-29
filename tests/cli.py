@@ -49,7 +49,7 @@ ROOT = HOME / "Developments"
 
 def programs():
     import shutil
-    for name in ("git", "sh", "cat", "tar", "shasum", "mkdir", "chmod", "python3"):
+    for name in ("git", "sh", "cat", "tar", "shasum", "mkdir", "chmod", "python3", "id"):
         (BIN / name).symlink_to(sys.executable if name == "python3" else shutil.which(name))
     for tool in TOOLS.iterdir():
         if tool.is_file():
@@ -1989,6 +1989,243 @@ def dirty_stamp():
     assert stamp != before and git(path, "rev-parse", "HEAD^") == before
     assert stamp in row["reason"] and "dirty" in row["reason"] and "git status" in row["reason"], row
     assert (path / "changed").read_text() == "change\n" and not tagged(path)
+
+
+def nights():
+    return [json.loads(row["night"]) for row in cli("db", "export")["tables"]["nights"]]
+
+
+def settled(name, config=""):
+    path = checkout(name, config, titles=())
+    publication(name, formula='version "1.9.9"\n')
+    return path
+
+
+def nightly_quiet():
+    programs()
+    settled("still")
+    settled("reader", 'needs = ["still"]')
+    (ROOT / "notes").mkdir()
+    untracked = checkout("untracked", titles=())
+    git(untracked, "rm", "-q", "--cached", "sendoff.toml")
+    git(untracked, "commit", "-qm", "Leave")
+    preview = cli("nightly", "run", "--dry-run")
+    assert sorted(preview["tools"]) == ["reader", "still"], preview
+    assert preview["would_release"] == {} == preview["not_released"], preview
+    assert preview["ok"] and not preview["changed"] and not nights()
+    result = cli("nightly", "run")
+    assert result["ok"] and not result["changed"], result
+    assert result["released"] == {} == result["not_released"], result
+    assert not (HOME / "steps").exists() and not calls(["gh", "workflow", "run"])
+    assert cli("db", "export")["tables"]["plans"] == []
+    status = cli("nightly", "status")
+    assert not status["on"] and status["last"]["ok"] and status["last"]["ended"], status
+
+
+def nightly_release():
+    programs()
+    checkout("still")
+    assert cli("run", cli("plan", "still")["id"])["ok"]
+    before = (cli("db", "export"), (HOME / "steps").read_text())
+    parser = checkout("parser")
+    editor = checkout("editor", 'needs = ["parser", "still"]')
+    dirty = checkout("dirty")
+    (dirty / "untracked").write_text("work")
+    leaning = checkout("leaning", 'needs = ["dirty"]')
+    preview = cli("nightly", "run", "--dry-run")
+    assert preview["would_release"] == {"parser": "1.9.10", "editor": "1.9.10"}, preview
+    assert set(preview["not_released"]) == {"dirty", "leaning"}, preview
+    assert (cli("db", "export"), (HOME / "steps").read_text()) == before
+    # A plan nobody confirmed stays as it is.
+    waiting = cli("plan", "parser@3.0.0")["id"]
+    result = cli("nightly", "run")
+    assert result["ok"] and result["changed"] and result["undo"] is None, result
+    assert result["released"] == preview["would_release"], result
+    assert result["not_released"] == preview["not_released"], result
+    assert "dirty checkout" in result["not_released"]["dirty"], result
+    assert "dirty" in result["not_released"]["leaning"], result
+    assert tagged(parser) and tagged(editor) and not tagged(dirty) and not tagged(leaning)
+    assert cli("status", waiting)["repositories"][0]["state"] == "planned"
+    steps = (HOME / "steps").read_text()
+    assert steps.index("brew --prefix parser") < steps.index("gate editor"), steps
+    assert cli("nightly", "status")["last"]["released"] == result["released"]
+    words = cli("nightly", "status", words=True)
+    assert "parser: 1.9.10" in words and "dirty: dirty checkout" in words, words
+    (dirty / "untracked").unlink()
+    second = cli("nightly", "run")
+    assert second["released"] == {"dirty": "1.9.10", "leaning": "1.9.10"}, second
+    assert second["not_released"] == {} and len(nights()) == 2, second
+
+
+def nightly_red():
+    programs()
+    parser = checkout("parser")
+    editor = checkout("editor", 'needs = ["parser"]')
+    other = checkout("other")
+    ENV["RED"] = "parser"
+    result = cli("nightly", "run", code=1)
+    assert result["released"] == {"other": "1.9.10"} and tagged(other), result
+    stopped = result["not_released"]
+    assert "gate failed" in stopped["parser"] and "parser" in stopped["editor"], stopped
+    [first] = [p["id"] for p in cli("db", "export")["tables"]["plans"]]
+    assert first in stopped["parser"], stopped
+    # The same commit gets one gate a night, and its dependent still waits.
+    gates = lambda: (HOME / "steps").read_text().count("gate parser")
+    assert gates() == 1
+    assert cli("nightly", "run", "--dry-run")["continues"] == [first]
+    again = cli("nightly", "run", code=1)
+    assert gates() == 2 and again["released"] == {}, again
+    assert set(again["not_released"]) == {"parser", "editor"}, again
+    assert not tagged(parser) and not tagged(editor)
+    # A fix voids the old attempt, and the same night releases both.
+    commit(parser, "Fix the gate")
+    sync(parser)
+    del ENV["RED"]
+    fixed = cli("nightly", "run")
+    assert fixed["released"] == {"parser": "1.9.10", "editor": "1.9.10"}, fixed
+    assert fixed["not_released"] == {} and gates() == 3, fixed
+
+
+def nightly_retired():
+    # A failed workflow gives its tag back, so its plan cannot go on. The
+    # dependent it blocked must not wait in that plan forever.
+    programs()
+    checkout("parser")
+    checkout("editor", 'needs = ["parser"]')
+    ENV["FAIL_TAP"] = "parser"
+    result = cli("nightly", "run", code=1)
+    assert result["released"] == {} and "parser" in result["not_released"], result
+    del ENV["FAIL_TAP"]
+    (HOME / "parser.json").unlink()
+    assert cli("nightly", "run", "--dry-run")["continues"] == []
+    result = cli("nightly", "run")
+    assert result["released"] == {"parser": "1.9.10", "editor": "1.9.10"}, result
+
+
+def nightly_continue():
+    programs()
+    pause_points()
+    tool = checkout("tool", 'after = "notify"')
+    push_points(tool)
+    checkout("other")
+    begun = cli("plan", "tool")["id"]
+    interrupt(begun, "tagged", "tag")
+    preview = cli("nightly", "run", "--dry-run")
+    assert preview["continues"] == [begun], preview
+    assert preview["would_release"] == {"tool": "1.9.10", "other": "1.9.10"}, preview
+    ENV["TEST_AFTER"] = "fail"
+    result = cli("nightly", "run", code=1)
+    assert result["released"] == {"tool": "1.9.10", "other": "1.9.10"}, result
+    assert "after notify" in result["owed"]["tool"] and not result["not_released"], result
+    assert (HOME / "steps").read_text().count("build tool") == 1
+    assert cli("status", begun)["repositories"][0]["state"] == "done"
+    # The owed step alone is taken up again.
+    del ENV["TEST_AFTER"]
+    result = cli("nightly", "run")
+    assert result["released"] == {"tool": "1.9.10"} and "owed" not in result, result
+    assert cli("nightly", "run")["released"] == {}
+    assert len(calls(["gh", "workflow", "run"])) == 2
+
+
+def nightly_busy():
+    programs()
+    pause_points()
+    checkout("tool")
+    checkout("other")
+    holder = cli("plan", "tool")["id"]
+    proc = start(holder, "gate")
+    try:
+        await_pause(proc)
+        fault = cli("nightly", "run", code=1)["faults"][0]
+        assert fault["code"] == "busy" and holder in fault["message"], fault
+        last = cli("nightly", "status")["last"]
+        assert holder in last["fault"] and last["ended"] and not last["ok"], last
+        assert "gate other" not in (HOME / "steps").read_text()
+    finally:
+        (HOME / "go").touch()
+        out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 0, (out, err)
+    assert cli("nightly", "run")["released"] == {"other": "1.9.10"}
+
+
+def nightly_killed():
+    programs()
+    pause_points()
+    checkout("tool")
+    ENV["STOP_AT"] = "gate"
+    proc = subprocess.Popen([EXE, "nightly", "run"], cwd=HOME, env=ENV, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        await_pause(proc)
+        last = cli("nightly", "status")["last"]
+        assert last["ended"] is None and "running" in last["not_released"]["tool"], last
+        proc.kill()
+    finally:
+        (HOME / "go").touch()
+        proc.communicate(timeout=30)
+        del ENV["STOP_AT"]
+    await_resume(HOME)
+    [plan_id] = [p["id"] for p in cli("db", "export")["tables"]["plans"]]
+    assert cli("nightly", "run", "--dry-run")["continues"] == [plan_id]
+    assert cli("nightly", "run")["released"] == {"tool": "1.9.10"}
+    assert len(cli("db", "export")["tables"]["plans"]) == 1
+
+
+def nightly_agent():
+    import plistlib
+    programs()
+    checkout("tool")
+    ENV.update(SHELL="/bin/sh", GH_TOKEN="private-token")
+    profile = HOME / ".profile"
+    login = f'export PATH="{BIN}" LANG=C XDG_DATA_HOME="{HOME}/d&d" GH_TOKEN=private-token\n'
+    path = HOME / "Library/LaunchAgents/com.github.sunfmin.sendoff.nightly.plist"
+    loaded = HOME / "loaded.plist"
+    # A tool or a sign-in that only this shell has is missing at night.
+    profile.write_text("export PATH=/usr/bin:/bin\n")
+    assert "missing" in cli("nightly", "on", code=1)["error"]
+    profile.write_text(login)
+    assert "gh auth login" in cli("nightly", "on", code=1)["error"]
+    (HOME / "signed-in").touch()
+    assert cli("nightly", "on", "--at", "24:00", code=2)["faults"][0]["fix"]
+    assert not cli("nightly", "off")["changed"]
+    dry = cli("nightly", "on", "--dry-run")
+    assert dry["changed"] and not path.exists() and not loaded.exists(), dry
+    on = cli("nightly", "on")
+    assert on["changed"] and on["at"] == "02:00" and on["undo"] == ["sendoff nightly off"], on
+    assert path.read_text() == dry["agent"] and loaded.exists()
+    agent = plistlib.loads(path.read_bytes())
+    assert agent["StartCalendarInterval"] == dict(Hour=2, Minute=0), agent
+    assert agent["EnvironmentVariables"] == dict(PATH=str(BIN), LANG="C",
+                                                 XDG_DATA_HOME=f"{HOME}/d&d"), agent
+    assert "private-token" not in path.read_text() + str(on) + str(dry)
+    assert not cli("nightly", "on")["changed"]
+    actions = lambda: [line.split()[0] for line in (HOME / "launchctl").read_text().splitlines()
+                       if not line.startswith("print")]
+    assert actions() == ["bootstrap"]
+    status = cli("nightly", "status")
+    assert status["on"] and status["next"].endswith(" 02:00") and status["last"] is None, status
+    # Another hour replaces the agent, but never under a running release.
+    (HOME / "going").touch()
+    for verb in (("on", "--at", "03:30"), ("off",)):
+        assert cli("nightly", *verb, code=1)["faults"][0]["code"] == "busy"
+    assert path.read_text() == dry["agent"] and actions() == ["bootstrap"]
+    (HOME / "going").unlink()
+    moved = cli("nightly", "on", "--at", "03:30")
+    assert moved["undo"] == ["sendoff nightly on --at 02:00"], moved
+    assert cli("nightly", "status")["next"].endswith(" 03:30")
+    # What the agent starts works with its own environment and no shell's.
+    agent = plistlib.loads(loaded.read_bytes())
+    bare = {key: value for key, value in ENV.items()
+            if key.startswith(("TEST_", "GIT_", "RELEASE_"))}
+    ran = subprocess.run(agent["ProgramArguments"] + ["--dry-run", "--json"], cwd="/",
+                         env=dict(bare, HOME=str(HOME), **agent["EnvironmentVariables"]),
+                         capture_output=True, text=True, timeout=60)
+    assert json.loads(ran.stdout)["would_release"] == {"tool": "1.9.10"}, ran
+    assert Path(agent["StandardOutPath"]).parent.is_dir()
+    off = cli("nightly", "off")
+    assert off["changed"] and off["undo"] == ["sendoff nightly on --at 03:30"], off
+    assert not path.exists() and not loaded.exists()
+    assert not cli("nightly", "off")["changed"] and not cli("nightly", "status")["on"]
 
 
 if __name__ == "__main__":

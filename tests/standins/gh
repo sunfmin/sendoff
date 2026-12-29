@@ -9,6 +9,10 @@ import time
 args = sys.argv[1:]
 if args == ["repo", "view", "--invalid-argument"]:
     sys.exit(1)
+if args[:2] == ["auth", "status"]:
+    # Signed in by a file under HOME, or by a token this process was given.
+    signed = (Path(os.environ["HOME"]) / "signed-in").exists()
+    sys.exit(0 if signed or os.getenv("GH_TOKEN") else 1)
 home = Path(os.environ["TEST_WORLD"])
 with (home / "calls").open("a") as log:
     print(json.dumps(["gh", *args]), file=log)

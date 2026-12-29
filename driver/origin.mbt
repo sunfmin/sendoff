@@ -238,19 +238,29 @@ async fn inspect_entry(
       ) {
       return { ..entry, reason: "\{entry.reason}, already published", }
     }
-    return { ..entry, target: "", }
+    return {
+      ..entry,
+      target: "",
+      reason: "\{entry.reason}, whose formula or release is not in the tap",
+    }
   }
   entry
 }
 
 ///|
-async fn plan(root : String?, names : Array[String]) -> @release.Plan {
+async fn open_root(root : String?) -> String {
   let parent = root.unwrap_or_else(() => {
     @env.get_env_var("HOME").unwrap_or(".") + "/Developments"
   })
-  let root = @fs.realpath(parent) catch {
+  @fs.realpath(parent) catch {
     _ => raise Problem("cannot open the repository root")
   }
+}
+
+///|
+/// Read every named repository. What stops one is its reason, never an
+/// error, so the others are still read.
+async fn inspect(root : String, names : Array[String]) -> Array[@release.Entry] {
   let entries = []
   let seen = []
   for spec in names {
@@ -271,6 +281,13 @@ async fn plan(root : String?, names : Array[String]) -> @release.Plan {
     }
     entries.push(entry)
   }
+  entries
+}
+
+///|
+async fn plan(root : String?, names : Array[String]) -> @release.Plan {
+  let root = open_root(root)
+  let entries = inspect(root, names)
   for i, entry in entries {
     if entry.current() &&
       !entries.any(other => {

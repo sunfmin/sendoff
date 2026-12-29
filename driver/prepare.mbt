@@ -181,7 +181,8 @@ async fn Job::prepare(self : Job) -> Bool {
   if self.progress().step == "rollback" {
     self.undo_stamp()
   }
-  if self.progress().attempts == 0 && host_tools() is [first, ..] {
+  if self.progress().attempts == 0 &&
+    host_tools(@env.get_env_var("PATH").unwrap_or("")) is [first, ..] {
     raise Problem("\{first.finding}, \{first.fix}")
   }
   let tree = self.validate()
