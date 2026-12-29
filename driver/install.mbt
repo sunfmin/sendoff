@@ -82,6 +82,43 @@ async fn Job::installed(self : Job) -> Array[String] {
 }
 
 ///|
+/// The version Homebrew would install, empty for a formula it cannot find.
+async fn Job::offered(self : Job) -> String {
+  let ran = invoke(self.dir, "brew", ["info", "--json=v2", self.entry.formula()])
+  match (@json.parse(ran.stdout_text()) catch { _ => Json::null() }) {
+    { "formulae": [{ "versions": { "stable": String(version), .. }, .. }], .. } =>
+      version
+    _ => ""
+  }
+}
+
+///|
+/// GitHub can show a formula that `brew update` does not bring yet. An
+/// upgrade would then succeed without installing anything.
+async fn Job::refresh_tap(self : Job) -> Unit {
+  let start = seconds()
+  while true {
+    self.step("brew update")
+    let ran = invoke(self.dir, "brew", ["update"], stdout=Discard)
+    guard ran.exit_code == 0 else { raise Problem("brew update failed") }
+    if self.offered() == self.entry.target {
+      return
+    }
+    let left = interval(
+      "RELEASE_BREW_LIMIT",
+      @policy.BREW_SECONDS,
+      elapsed=seconds() - start,
+    )
+    guard left > 0 else {
+      raise Problem(
+        "\{self.entry.repo} is published, but Homebrew does not offer \{self.entry.target} yet. Install it later with sendoff run \{self.batch.id}",
+      )
+    }
+    self.pause("Homebrew does not offer the new formula yet", left, 15)
+  }
+}
+
+///|
 async fn Job::install(self : Job) -> Unit {
   let e = self.entry
   let prefix = self.brew_install()
@@ -110,11 +147,10 @@ async fn Job::brew_install(self : Job) -> String {
     // Homebrew refreshes a tap by itself only now and then. Until then it
     // knows neither a new version nor a new tool.
     let action = if versions.is_empty() { "install" } else { "upgrade" }
-    for args in [["update"], [action, e.formula()]] {
-      self.step("brew " + args[0])
-      let ran = invoke(self.dir, "brew", args, stdout=Discard)
-      guard ran.exit_code == 0 else { raise Problem("brew \{args[0]} failed") }
-    }
+    self.refresh_tap()
+    self.step("brew " + action)
+    let ran = invoke(self.dir, "brew", [action, e.formula()], stdout=Discard)
+    guard ran.exit_code == 0 else { raise Problem("brew \{action} failed") }
   }
   output(
     self.dir,

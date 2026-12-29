@@ -8,6 +8,9 @@ pub const EXECUTION_SECONDS : Int32 = 3600
 pub const AFTER_SECONDS : Int32 = 300
 
 ///|
+pub const BREW_SECONDS : Int32 = 180
+
+///|
 /// GitHub's allowance comes back within an hour. Two let another program
 /// use it up once more.
 pub const RATE_SECONDS : Int32 = 7200

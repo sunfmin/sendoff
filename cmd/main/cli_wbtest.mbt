@@ -351,3 +351,8 @@ async test "a refusal after a dirty build names the version commit and preserves
 async test "a run GitHub has not named is known by the dispatch reply, or awaited without a second dispatch" {
   scenario("unnamed")
 }
+
+///|
+async test "installing waits until Homebrew itself offers the new version" {
+  scenario("tap_lag")
+}

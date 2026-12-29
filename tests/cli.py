@@ -1808,6 +1808,25 @@ def tap_update():
     assert (HOME / "installed/tool").read_text() == "1.9.10"
 
 
+def tap_lag():
+    programs()
+    (HOME / "installed").mkdir()
+    steps = lambda: (HOME / "steps").read_text()
+    # An installed tool, whose upgrade to nothing new succeeds, and a new one.
+    for lag, name in ((2, "known"), (5, "fresh")):
+        if name == "known":
+            (HOME / "installed/known").write_text("1.9.9")
+        (HOME / "refreshed").unlink(missing_ok=True)
+        path, row, plan_id = trial(name, "success", BREW_LAG=str(lag), RELEASE_BREW_LIMIT="0")
+        assert tagged(path) and "Homebrew does not offer 1.9.10 yet" in row["reason"], row
+        assert plan_id in row["reason"] and "--version" not in row["reason"], row
+        assert f"brew upgrade {name}" not in steps() and f"brew install {name}" not in steps()
+        del ENV["RELEASE_BREW_LIMIT"]
+        assert cli("run", plan_id)["ok"] and (HOME / "installed" / name).read_text() == "1.9.10"
+        assert steps().count("brew update") == lag + 1, steps()
+    assert len(calls(["gh", "workflow", "run"])) == 2
+
+
 def replan():
     programs()
     checkout("editor", 'needs = ["parser"]')

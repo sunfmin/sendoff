@@ -14,12 +14,25 @@ if action == "update":
         print("brew update", file=log)
     if os.getenv("MODE") == "stale":
         sys.exit(1)
-    (home / "refreshed").touch()
+    # An update right after a publication can succeed and bring nothing.
+    if (home / "steps").read_text().count("brew update\n") > int(os.getenv("BREW_LAG", "0")):
+        (home / "refreshed").touch()
     sys.exit(0)
 name = formula.split("/")[-1]
 assert formula == "tools/tap/" + name
 installed = home / "installed" / name
 exe = home / "bin" / name
+if action == "info":
+    assert sys.argv[2] == "--json=v2"
+    if (home / "refreshed").exists():
+        known = json.loads((Path(os.environ["TEST_WORLD"]) / (name + ".json")).read_text())["version"]
+    elif installed.is_file():
+        known = installed.read_text()
+    else:
+        print(f"Error: No available formula with the name {formula}", file=sys.stderr)
+        sys.exit(1)
+    print(json.dumps(dict(formulae=[dict(name=name, full_name=formula, versions=dict(stable=known))], casks=[])))
+    sys.exit(0)
 with (home / "steps").open("a") as log:
     print("brew", action, name, file=log)
 if action == "list":

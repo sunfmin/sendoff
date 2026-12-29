@@ -100,7 +100,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|The dispatch reply names the run. If that reply is lost, `sendoff` looks for the run by its title. GitHub can take many minutes to fill that in. While the tap has an unfinished run without a title, it may be this release, so `sendoff` waits, keeps the tag and never advises a second dispatch. If no run appears, the result shows the exact `gh workflow run` command. Only use it after confirming the request never started and nothing was published. Resume the same id to adopt the new run.
           #|
-          #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install through Homebrew, one tool at a time. Run `brew update` before `brew install` or `brew upgrade`. Check `--version` on this machine before releasing dependents. A failure blocks those dependents. The rest continue.
+          #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install through Homebrew, one tool at a time. Run `brew update` before `brew install` or `brew upgrade`, and repeat it for up to {const:brew} seconds (`RELEASE_BREW_LIMIT` can shorten that) until Homebrew offers the new version. If it still does not, the release stays public and resuming the same id installs it. Check `--version` on this machine before releasing dependents. A failure blocks those dependents. The rest continue.
           #|
           #|The optional `after` step needs a clean checkout at the released commit. It has a separate limit of {const:after} seconds per attempt. `RELEASE_AFTER_LIMIT` can shorten it. If the checkout has moved or the step fails, the release stays `done` and dependents continue. The result names the step and reason. Resume the same id with the released commit checked out to repeat just that step for this repository.
           #|
@@ -303,6 +303,7 @@ fn manual() -> @help.Help[Command] {
   .constant("wait", @policy.RUNNER_SECONDS)
   .constant("execution", @policy.EXECUTION_SECONDS)
   .constant("after", @policy.AFTER_SECONDS)
+  .constant("brew", @policy.BREW_SECONDS)
   .constant("rate", @policy.RATE_SECONDS)
   .constant("failed", @release.FAILED)
   .constant("runner", @release.NO_RUNNER)
