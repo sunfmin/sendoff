@@ -1135,8 +1135,9 @@ def watching():
     ENV.update(SHARED_TAP=" ".join(names), MODE="approval", RELEASE_POLL="1", RELEASE_WAIT_LIMIT="4")
     rows = cli("run", cli("plan", *names)["id"], code=1)["repositories"]
     assert all("still waiting at timeout" in row["reason"] for row in rows), rows
-    # Each run is asked for by itself to end the wait and after its cancellation.
-    assert len(calls(["gh", "run", "view"])) == 2 * len(names)
+    # Each run is asked for by itself to end the wait, after its cancellation
+    # and at most once at first, while the shared list is older than the run.
+    assert 2 * len(names) <= len(calls(["gh", "run", "view"])) <= 3 * len(names)
     lists = [a for a in calls(["gh", "run", "list"]) if "--workflow" in a]
     certain = 4 * len(names)  # before the tag, the dispatch, the cancellation and the removal
     assert len(lists) <= certain + 2 * 4, len(lists)
@@ -1459,6 +1460,25 @@ def rejected():
     assert len(calls(["gh", "workflow", "run"])) == 2
     assert not calls(["gh", "run", "cancel"])
     assert "private output" not in str(cli("db", "export"))
+
+
+def unnamed():
+    programs()
+    # GitHub's reply to the dispatch names the run before its title does.
+    path, row, _ = trial("known", "nameless", 75, RELEASE_WAIT_LIMIT="0")
+    assert row["run"] == "9000000002" and "runner" in row["reason"] and not tagged(path), row
+    assert len(calls(["gh", "run", "cancel"])) == len(calls(["gh", "workflow", "run"])) == 2
+    # With that reply lost, a run without a name may be anyone's.
+    path, row, plan_id = trial("lost", "unnamed", RELEASE_WAIT_LIMIT="0")
+    assert tagged(path) and row["run"] == "" and "has not named run 9000000001" in row["reason"], row
+    assert "workflow run" not in row["reason"] and plan_id in row["reason"], row
+    assert cli("run", plan_id, code=1)["repositories"][0] == row
+    data = published("lost")
+    data["runs"][0]["displayTitle"] = "lost v1.9.10"
+    (HOME / "lost.json").write_text(json.dumps(data))
+    ENV["MODE"] = "success"
+    [row] = cli("run", plan_id)["repositories"]
+    assert row["run"] == "9000000001" and len(calls(["gh", "workflow", "run"])) == 3, row
 
 
 def preflight():

@@ -346,3 +346,8 @@ async test "a tagged restart can resume its own bare tap tag but stops at a newe
 async test "a refusal after a dirty build names the version commit and preserves local work" {
   scenario("dirty_stamp")
 }
+
+///|
+async test "a run GitHub has not named is known by the dispatch reply, or awaited without a second dispatch" {
+  scenario("unnamed")
+}

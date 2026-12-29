@@ -61,9 +61,14 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
   } else {
     let args = e.dispatch_args()
     let ran = @async.with_timeout_opt(30000, async fn() {
-      invoke(self.dir, "gh", args, stdout=Discard, stderr=Collect)
+      invoke(self.dir, "gh", args, stderr=Collect)
     })
     if ran is Some(reply) &&
+      reply.exit_code == 0 &&
+      e.dispatched(reply.stdout_text()) is Some(run) &&
+      @release.after(run, before) {
+      self.record({ ..self.progress(), run, step: "workflow", })
+    } else if ran is Some(reply) &&
       reply.exit_code != 0 &&
       @release.rejected(reply.stderr_text()) {
       self.record({ ..self.progress(), step: "rejected", })
@@ -81,6 +86,7 @@ fn Job::recovery(self : Job, why : String) -> String {
 }
 
 ///|
+/// Only a lost dispatch reply leaves the run to be found by its title.
 async fn Job::find_run(self : Job, work : String) -> String {
   while true {
     let p = self.progress()
@@ -93,7 +99,11 @@ async fn Job::find_run(self : Job, work : String) -> String {
       SHARED_SECONDS
     }
     let runs = self.runs(source=false, age~) catch {
-      Problem(why) => raise Problem(self.recovery(why))
+      // Nothing was seen, so nothing says that a second dispatch is safe.
+      Problem(why) =>
+        raise Problem(
+          "\{why}, keeping tag. Resume later with sendoff run \{self.batch.id}",
+        )
       error => raise error
     }
     // A rate limit during that read has moved `since`.
@@ -102,7 +112,8 @@ async fn Job::find_run(self : Job, work : String) -> String {
       self.record({ ..p, run: runs.newest, step: "workflow", })
       return runs.newest
     }
-    if p.step == "rejected" {
+    let unnamed = @release.after(runs.unnamed, p.before)
+    if p.step == "rejected" && !unnamed {
       self.failed(
         work,
         "GitHub rejected the release.yml dispatch",
@@ -110,6 +121,20 @@ async fn Job::find_run(self : Job, work : String) -> String {
       )
     }
     let left = remaining(p.since)
+    if unnamed {
+      // It can be this release. A second dispatch would then publish twice.
+      guard left > 0 || age > 0 else {
+        raise Problem(
+          "GitHub has not named run \{runs.unnamed} of release.yml yet, which may be this release. Do not dispatch it again, resume later with sendoff run \{self.batch.id}",
+        )
+      }
+      self.pause(
+        "waiting for GitHub to name run \{runs.unnamed} of release.yml",
+        left,
+        15,
+      )
+      continue
+    }
     guard left > 0 || age > 0 else {
       raise Problem(
         self.recovery("no new release.yml run visible, keeping tag"),

@@ -46,7 +46,8 @@ async fn Job::failure_facts(self : Job) -> (@policy.Evidence, Bool) {
   } else if p.run == "" {
     p.attempts > 0 &&
     p.step is ("rejected" | "retiring") &&
-    seen.tap.newest == p.before
+    seen.tap.newest == p.before &&
+    !@release.after(seen.tap.unnamed, p.before)
   } else {
     p.attempts > 0 && seen.tap.newest == p.run && seen.tap.failed
   }

@@ -79,9 +79,12 @@ pub fn Entry::latest_version(
 }
 
 ///|
+/// `unnamed` is the newest unfinished run whose title GitHub has yet to fill
+/// in. It may be any tool's, so it is never evidence of whose it is.
 #derive(Eq, Debug)
 pub(all) struct Runs {
   newest : String
+  unnamed : String
   active : Bool
   success : Bool
   failed : Bool
@@ -93,7 +96,9 @@ pub fn after(id : String, other : String) -> Bool {
 }
 
 ///|
-pub fn runs(text : String, title : String) -> Runs? {
+/// A tool's runs are those with its title and the one GitHub said it
+/// `dispatched`, whose title can come many minutes later.
+pub fn runs(text : String, title : String, dispatched~ : String = "") -> Runs? {
   guard (@json.parse(text, preserve_number_repr=true) catch {
       _ => return None
     })
@@ -101,6 +106,7 @@ pub fn runs(text : String, title : String) -> Runs? {
     return None
   }
   let mut newest = ""
+  let mut unnamed = ""
   let mut active = false
   let mut success = false
   let mut failed = false
@@ -116,7 +122,13 @@ pub fn runs(text : String, title : String) -> Runs? {
       decimal(id) else {
       return None
     }
-    if name != title {
+    if name != title && id != dispatched {
+      if status != "completed" &&
+        row is { "workflowName": String(workflow), .. } &&
+        name == workflow &&
+        after(id, unnamed) {
+        unnamed = id
+      }
       continue
     }
     if status != "completed" {
@@ -131,7 +143,7 @@ pub fn runs(text : String, title : String) -> Runs? {
       failed = status == "completed" && conclusion != Json::string("success")
     }
   }
-  Some({ newest, active, success, failed, })
+  Some({ newest, unnamed, active, success, failed, })
 }
 
 ///|
@@ -202,6 +214,17 @@ pub fn jobs(text : String) -> @policy.Jobs? {
     }
   }
   Some({ unstarted, red, cancelled, running, })
+}
+
+///|
+/// The run id in the address `gh workflow run` prints. An older gh or
+/// GitHub answers without one.
+pub fn Entry::dispatched(self : Entry, reply : String) -> String? {
+  match
+    reply.trim().strip_prefix("https://github.com/\{self.tap()}/actions/runs/") {
+    Some(id) if decimal(id.to_owned()) => Some(id.to_owned())
+    _ => None
+  }
 }
 
 ///|

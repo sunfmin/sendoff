@@ -104,3 +104,29 @@ test "a run is found in the shared list by its exact 64 bit id" {
   assert_true(@release.run(list, "7") is None)
   assert_true(@release.run("{}", "7") is None)
 }
+
+///|
+test "a run without its title belongs only to the dispatch that was told its id" {
+  let list =
+    #|[
+    #| {"databaseId":12,"displayTitle":"release","workflowName":"release","status":"queued","conclusion":""},
+    #| {"databaseId":11,"displayTitle":"release","workflowName":"release","status":"queued","conclusion":""},
+    #| {"databaseId":13,"displayTitle":"release","workflowName":"release","status":"completed","conclusion":"failure"}
+    #|]
+  let lost = @release.runs(list, "app v2.3.4").unwrap()
+  assert_eq((lost.newest, lost.unnamed, lost.active), ("", "12", false))
+  let told = @release.runs(list, "app v2.3.4", dispatched="11").unwrap()
+  assert_eq((told.newest, told.unnamed, told.active), ("11", "12", true))
+  let app : @release.Entry = { ..@release.refused("app", ""), owner: "tools", }
+  let url = "https://github.com/tools/homebrew-tap/actions/runs/"
+  assert_eq(app.dispatched(url + "42\n"), Some("42"))
+  for
+    reply in [
+      "",
+      url,
+      url + "42/jobs",
+      "https://github.com/tools/app/actions/runs/42",
+    ] {
+    assert_eq(app.dispatched(reply), None)
+  }
+}

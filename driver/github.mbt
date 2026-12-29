@@ -246,7 +246,7 @@ async fn Job::list_runs(self : Job, source~ : Bool, age~ : Int32 = 0) -> String 
     ["-R", e.tap(), "--workflow", "release.yml", "--event", "workflow_dispatch"]
   }
   let args = [
-    "run", "list", ..args, "--limit", "100", "--json", "databaseId,displayTitle,status,conclusion",
+    "run", "list", ..args, "--limit", "100", "--json", "databaseId,displayTitle,workflowName,status,conclusion",
   ]
   // Only the tap's list is the same for every job.
   let shared = if source { None } else { Some(interval("RELEASE_POLL", age)) }
@@ -264,7 +264,8 @@ async fn Job::runs(
   let e = self.entry
   let text = self.list_runs(source~, age~)
   let title = if source { "release " + e.tag() } else { e.title() }
-  guard @release.runs(text, title) is Some(runs) else {
+  let dispatched = if source { "" } else { self.progress().run }
+  guard @release.runs(text, title, dispatched~) is Some(runs) else {
     raise Problem("cannot read workflow runs")
   }
   runs

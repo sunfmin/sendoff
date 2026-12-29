@@ -98,7 +98,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|If GitHub's rate limit refuses a read, the whole run waits until the reset GitHub names and says so once. That time counts against neither wait. A read is held at most {const:rate} seconds, which `RELEASE_RATE_LIMIT` can shorten. After that the reason is `rate limited until <time>`. Resume the same id after that time.
           #|
-          #|If a dispatch reply is lost, `sendoff` looks for the run. If none appears, the result shows the exact `gh workflow run` command. Only use it after confirming the request never started and nothing was published. Resume the same id to adopt the new run.
+          #|The dispatch reply names the run. If that reply is lost, `sendoff` looks for the run by its title. GitHub can take many minutes to fill that in. While the tap has an unfinished run without a title, it may be this release, so `sendoff` waits, keeps the tag and never advises a second dispatch. If no run appears, the result shows the exact `gh workflow run` command. Only use it after confirming the request never started and nothing was published. Resume the same id to adopt the new run.
           #|
           #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install through Homebrew, one tool at a time. Run `brew update` before `brew install` or `brew upgrade`. Check `--version` on this machine before releasing dependents. A failure blocks those dependents. The rest continue.
           #|

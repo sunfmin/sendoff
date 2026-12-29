@@ -166,7 +166,7 @@ def advance():
             run["status"] = "in_progress"
         elif mode in ("pending", "approval"):
             run["status"] = "waiting" if mode == "approval" else "pending"
-        elif mode not in ("queued", "cancelerror", "sourcebuild"):
+        elif mode not in ("queued", "nameless", "unnamed", "cancelerror", "sourcebuild"):
             run.update(status="completed", conclusion="success")
             publish(run["displayTitle"].split()[1])
         save()
@@ -197,7 +197,7 @@ elif args[:2] == ["run", "list"]:
         assert args[args.index("-R") + 1] == tap
         assert args[args.index("--workflow") + 1] == "release.yml"
         assert args[args.index("--event") + 1] == "workflow_dispatch"
-        other = dict(databaseId=99999999998, displayTitle="no match",
+        other = dict(databaseId=99999999998, displayTitle="no match", workflowName="release",
                      status="completed", conclusion="success")
         runs = []
         for tool in shared or [name]:
@@ -220,9 +220,10 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
     if args[9:]:
         assert args[9:] == ["-f", "archs=arm64"]
         data["platform"] = "arm64"
-    print("private output")
-    run = dict(databaseId=9000000001 + len(data["runs"]),
-               displayTitle=name + " " + tag, status="queued", conclusion="", listed=False)
+    # GitHub names a run only once it has processed it.
+    run = dict(databaseId=9000000001 + len(data["runs"]), workflowName="release",
+               displayTitle="release" if mode in ("nameless", "unnamed") else name + " " + tag,
+               status="queued", conclusion="", listed=False)
     if shared:
         run["databaseId"] += 100 * shared.index(name)
         run["dispatched"] = time.clock_gettime(time.CLOCK_MONOTONIC)
@@ -230,6 +231,7 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
         print("gh: private output (HTTP 422)", file=sys.stderr)
         sys.exit(1)
     if mode == "absent":
+        print("private output", file=sys.stderr)
         sys.exit(1)
     data["runs"].append(run)
     save()
@@ -237,9 +239,10 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
     if mode == "accepted":
         print("gh: private output (HTTP 422)", file=sys.stderr)
         sys.exit(1)
-    if mode == "flaky":
+    if mode in ("flaky", "unnamed"):
         print("private output", file=sys.stderr)
         sys.exit(1)
+    print(f"https://github.com/{tap}/actions/runs/{run['databaseId']}")
 elif args[:2] == ["run", "cancel"]:
     assert args[2:] == [str(data["runs"][-1]["databaseId"]), "-R", tap]
     if mode == "cancelerror":

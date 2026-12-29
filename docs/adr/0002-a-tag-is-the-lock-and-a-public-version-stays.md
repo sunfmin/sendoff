@@ -9,5 +9,6 @@
 - An active, successful or published source build protects its tag. The tap can still retry once for a missing runner if its own run ended without publication and no other tap run is active.
 - A failed tap workflow with a public release and a matching formula is a warning. Verification and installation still have to pass.
 - A job that has a runner has a separate one-hour limit. When that expires, report the run without cancelling it or removing its tag.
+- The dispatch reply gives the run's id. GitHub can leave a run without its title for many minutes, so with a lost reply an untitled run is neither adopted nor taken as absent.
 - An uncertain dispatch keeps the tag. If no run appears, give the exact workflow command. Resuming the same id adopts a matching run started by hand.
 - If a run fails before the push, it takes back its version commit only at a clean, unpushed branch tip. If the checkout changed or the push is uncertain, it leaves the checkout alone and names the commit for recovery.
