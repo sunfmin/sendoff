@@ -34,6 +34,11 @@ def doctor():
     assert all(row["fix"] for row in findings)
     for name in ("git", "gh", "brew", "greenlight"):
         assert any(name + " is missing" == row["finding"] for row in findings)
+    # A file on PATH holds no tool, though looking inside it is an error.
+    (HOME / "file").touch()
+    ENV["PATH"] = f"{HOME / 'file'}:{BIN}"
+    assert cli("doctor")["findings"] == findings
+    ENV["PATH"] = str(BIN)
     assert "only when the owner asks" in cli("--help", words=True)
     assert cli("--version", words=True).startswith("sendoff 0.1.0")
     assert "fix: " in cli("run", code=2, words=True)
@@ -2006,6 +2011,10 @@ def nightly_quiet():
     settled("still")
     settled("reader", 'needs = ["still"]')
     (ROOT / "notes").mkdir()
+    (ROOT / "list.txt").write_text("a file is no checkout")
+    view = ROOT / "view"
+    view.mkdir()
+    (view / ".git").symlink_to(ROOT / "still/.git")
     untracked = checkout("untracked", titles=())
     git(untracked, "rm", "-q", "--cached", "sendoff.toml")
     git(untracked, "commit", "-qm", "Leave")
@@ -2016,6 +2025,7 @@ def nightly_quiet():
     result = cli("nightly", "run")
     assert result["ok"] and not result["changed"], result
     assert result["released"] == {} == result["not_released"], result
+    assert "irreversible" not in result and "undo" not in result, result
     assert not (HOME / "steps").exists() and not calls(["gh", "workflow", "run"])
     assert cli("db", "export")["tables"]["plans"] == []
     status = cli("nightly", "status")
@@ -2046,6 +2056,8 @@ def nightly_release():
     assert "dirty" in result["not_released"]["leaning"], result
     assert tagged(parser) and tagged(editor) and not tagged(dirty) and not tagged(leaning)
     assert cli("status", waiting)["repositories"][0]["state"] == "planned"
+    # The unchanged prerequisite comes along, to have its installation checked.
+    assert "still" in [row["repo"] for row in cli("status")["repositories"]]
     steps = (HOME / "steps").read_text()
     assert steps.index("brew --prefix parser") < steps.index("gate editor"), steps
     assert cli("nightly", "status")["last"]["released"] == result["released"]
@@ -2141,6 +2153,14 @@ def nightly_busy():
         last = cli("nightly", "status")["last"]
         assert holder in last["fault"] and last["ended"] and not last["ok"], last
         assert "gate other" not in (HOME / "steps").read_text()
+        # A night in another store that refuses every tool holds none of them.
+        dirt = [ROOT / name / "untracked" for name in ("tool", "other")]
+        for file in dirt:
+            file.touch()
+        refused = cli("--db", str(HOME / "second.db"), "nightly", "run")
+        assert set(refused["not_released"]) == {"tool", "other"}, refused
+        for file in dirt:
+            file.unlink()
     finally:
         (HOME / "go").touch()
         out, err = proc.communicate(timeout=30)
@@ -2158,7 +2178,8 @@ def nightly_killed():
     try:
         await_pause(proc)
         last = cli("nightly", "status")["last"]
-        assert last["ended"] is None and "running" in last["not_released"]["tool"], last
+        assert last["ended"] is None and "next night" in last["fault"], last
+        assert ": gate (plan" in last["not_released"]["tool"], last
         proc.kill()
     finally:
         (HOME / "go").touch()
@@ -2175,7 +2196,8 @@ def nightly_agent():
     import plistlib
     programs()
     checkout("tool")
-    ENV.update(SHELL="/bin/sh", GH_TOKEN="private-token")
+    (BIN / "sendoff").symlink_to(EXE)
+    ENV.update(SHELL="/bin/sh", GH_TOKEN="private-token", GH_CONFIG_DIR="this-shell")
     profile = HOME / ".profile"
     login = f'export PATH="{BIN}" LANG=C XDG_DATA_HOME="{HOME}/d&d" GH_TOKEN=private-token\n'
     path = HOME / "Library/LaunchAgents/com.github.sunfmin.sendoff.nightly.plist"
@@ -2197,6 +2219,17 @@ def nightly_agent():
     assert agent["StartCalendarInterval"] == dict(Hour=2, Minute=0), agent
     assert agent["EnvironmentVariables"] == dict(PATH=str(BIN), LANG="C",
                                                  XDG_DATA_HOME=f"{HOME}/d&d"), agent
+    assert agent["ProgramArguments"] == [str(EXE), "--db", ENV["SENDOFF_DB"], "nightly", "run"], agent
+    # However it was called, the agent starts from no directory or PATH of ours.
+    for name, here in (("sendoff", HOME), ("./sendoff", BIN)):
+        ran = subprocess.run([name, "--json", "--db", "near.db", "nightly", "on", "--dry-run",
+                              "--root", os.path.relpath(ROOT, here)], cwd=here, env=ENV,
+                             capture_output=True, text=True, timeout=60)
+        words = plistlib.loads(json.loads(ran.stdout)["agent"].encode())["ProgramArguments"]
+        assert Path(words[0]).is_absolute() and Path(words[0]).parent.samefile(BIN), words
+        assert Path(words[0]).name == "sendoff" and Path(words[2]).is_absolute(), words
+        assert Path(words[2]).parent.samefile(here) and words[5] == "--root", words
+        assert Path(words[6]).is_absolute() and Path(words[6]).samefile(ROOT), words
     assert "private-token" not in path.read_text() + str(on) + str(dry)
     assert not cli("nightly", "on")["changed"]
     actions = lambda: [line.split()[0] for line in (HOME / "launchctl").read_text().splitlines()
@@ -2222,10 +2255,22 @@ def nightly_agent():
                          capture_output=True, text=True, timeout=60)
     assert json.loads(ran.stdout)["would_release"] == {"tool": "1.9.10"}, ran
     assert Path(agent["StandardOutPath"]).parent.is_dir()
+    going = path.read_text(), loaded.read_text()
+    assert cli("nightly", "off", "--dry-run")["changed"]
+    assert (path.read_text(), loaded.read_text()) == going
     off = cli("nightly", "off")
     assert off["changed"] and off["undo"] == ["sendoff nightly on --at 03:30"], off
     assert not path.exists() and not loaded.exists()
-    assert not cli("nightly", "off")["changed"] and not cli("nightly", "status")["on"]
+    off = cli("nightly", "off")
+    assert not off["changed"] and "undo" not in off, off
+    assert not cli("nightly", "status")["on"]
+    # Either half left alone is not on, and off clears it.
+    for half in (loaded, path):
+        cli("nightly", "on")
+        half.unlink()
+        assert not cli("nightly", "status")["on"]
+        assert cli("nightly", "off")["changed"]
+        assert not path.exists() and not loaded.exists()
 
 
 if __name__ == "__main__":

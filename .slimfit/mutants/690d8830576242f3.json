@@ -1,0 +1,130 @@
+{
+  "tree": "4c163eb197102ef4c80efd16899508a661a03d75+5ae7cff8f387255d",
+  "picker": "121",
+  "author": "120",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "driver/agent.mbt:139:19: replace false with true in login_environment [m-9c63756ed7622474]",
+        "why": "The profile overwrites PATH and XDG_DATA_HOME, so inheriting a caller-only setting such as GH_CONFIG_DIR could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/agent.mbt:200:6: replace path.has_prefix(\"/\") with true in absolute [m-db3d79d9cd8666c7]",
+        "why": "Successor of has_prefix in this_command: a relative invocation like ./sendoff could be stored unchanged and fail from launchd's working directory.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/agent.mbt:189:6: replace name.contains(\"/\") with true in this_command [m-5603e60e79de0bdd]",
+        "why": "No scenario invokes sendoff by bare name, so resolving it under the current directory could bypass PATH unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/agent.mbt:200:6: replace path.has_prefix(\"/\") with false in absolute [m-c930ed08cc041704]",
+        "why": "The agent preview checks tools with no saved plans to resume, so prefixing the absolute database path with the working directory could silently open a different store.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/agent.mbt:227:6: replace root is Some(_) with false in nightly_on [m-6531f93376552cc7]",
+        "why": "Every agent test uses the default checkout directory, so dropping an explicit --root could make the agent release the wrong tools.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/agent.mbt:90:32: replace || with && in Launchd::settle [m-5ce1bca01e3a51c8]",
+        "why": "Successor of nightly_off's: the fixture keeps the file and loaded job in sync, so off could leave a plist behind when the job is already unloaded.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/agent.mbt:93:6: replace changed with true in Launchd::settle [m-1616eaa0f2159376]",
+        "why": "Successor of nightly_off's: repeated off checks only changed, so it could offer an undo that enables a previously disabled agent.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/agent.mbt:100:6: replace changed && !dry_run with true in Launchd::settle [m-92a3f3d9e7a952cb]",
+        "why": "Successor of nightly_off's: the agent test previews enabling the job, so off --dry-run could unload it and delete its plist unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/agent.mbt:112:15: replace before != \"\" with true in Launchd::settle [m-d459089793c2a325]",
+        "why": "Successor of nightly_off's: no test removes the plist while the job remains loaded, so off could fail trying to delete the missing file after bootout.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/agent.mbt:253:26: replace && with || in nightly_status [m-f878e01a1b25db32]",
+        "why": "Status is checked only with both pieces present or both absent, so a plist alone could falsely imply the job is active.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/handle.mbt:23:57: replace false with true in found [m-53499672d3085c8d]",
+        "why": "The missing-tool tests exercise ordinary absence, so an exception from an executable check could make a broken PATH entry look usable.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/nightly.mbt:8:60: replace false with true in opted_in [m-1934c4dd9e070d51]",
+        "why": "No fixture uses a symlink for .git, so discovery could follow it and count a second view of the same repository.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/nightly.mbt:9:12: replace false with true in opted_in [m-0dd3e6f05db4b261]",
+        "why": "The stray notes directory tolerates a failed Git probe, while a regular file under the root could make that probe abort the night.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/nightly.mbt:143:6: replace plan.repositories.iter().any(e => e.reason == \"\") with true in Watch::work [m-5788607fd939c4c1]",
+        "why": "A plan containing only refusals can give the same report after execution, and no test checks whether it needlessly competes for locks.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/nightly.mbt:204:6: replace fields.get(\"released\") is Some(Object(rows)) && !rows.is_empty() with true in nightly [m-b028351169ffa314]",
+        "why": "The quiet run checks changed and the result maps, so it could still claim an irreversible release when nothing shipped.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/nightly.mbt:254:18: replace night.ended == \"\" with false in last_night [m-59cf487d29563dd9]",
+        "why": "The killed-run test checks ended and the tool state, so the warning about an unfinished night could disappear from fault.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "release/night.mbt:60:10: replace p.state != \"refused\" with true in unfinished [m-a2443e958a54c7e6]",
+        "why": "No test puts a newer refusal over an older pending release, so the refusal could wrongly suppress recovery.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "release/night.mbt:60:10: replace p.state != \"refused\" with false in unfinished [m-68f5cc7563977a33]",
+        "why": "No test starts two overlapping plans while the older one is pending, so a later run could fail to supersede it.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "release/night.mbt:93:41: replace == with != in nightly [m-a81cf814c822b58a]",
+        "why": "The fixture preinstalls still and checks only parser's ordering, so editor could skip verification of its unchanged prerequisite.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "release/night.mbt:140:22: replace reason == \"\" with false in Night::report [m-70d37d1e36a5e4c7]",
+        "why": "The paused gate assertion looks for running alone, so an empty reason could hide the step where the tool stalled.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 825
+}

@@ -164,15 +164,12 @@ async fn login_environment(home : String) -> Map[String, String] {
 /// The night has no shell to borrow a token from. Prove that gh signs in
 /// with what the agent will have.
 async fn signed_in(home : String, env : Map[String, String]) -> Bool {
-  guard found("gh", env.get("PATH").unwrap_or("")) is Some(gh) else {
-    return false
-  }
   let env = env.copy()
   env["HOME"] = home
   env["GH_PROMPT_DISABLED"] = "1"
   let ran = @process.run(
-    gh,
-    ["auth", "status", "--hostname", "github.com"],
+    "/usr/bin/env",
+    ["gh", "auth", "status", "--hostname", "github.com"],
     extra_env=env,
     inherit_env=false,
     stdin=Empty,
