@@ -1238,6 +1238,54 @@ def reservations():
     assert proc.returncode == 0, (out, err)
 
 
+def give_up():
+    programs()
+    pause_points()
+    names = ("lib", "slow", "user")
+    ENV.update(SHARED_TAP="lib slow user guest", RELEASE_WAIT_LIMIT="90")
+    lib = checkout("lib")
+    checkout("slow")
+    checkout("user", 'needs = ["lib"]')
+    checkout("guest", 'needs = ["lib"]')
+    plan_id = cli("plan", *names)["id"]
+    other = ("--db", str(HOME / "other.db"))
+    rival, stuck = (cli(*other, "plan", name)["id"] for name in ("lib", "slow"))
+    guest = cli("plan", "guest")["id"]
+    proc = start(plan_id, "dispatch")
+    try:
+        for name in ("lib", "slow"):
+            await_pause(proc, HOME / name)
+        busy(guest, "lib", plan_id)
+        resume_tool("lib")
+        # Released, but the gate of its dependent in this run used it. Others
+        # may use it as well and nobody may replace it.
+        await_pause(proc, HOME / "user")
+        busy(rival, "lib", plan_id, *other)
+        assert cli("run", guest)["ok"]
+        resume_tool("user")
+        await_status(proc, plan_id, 30, lambda rows: rows[-1]["step"] == "installed")
+        commit(lib, "More")
+        sync(lib)
+        until = time.monotonic() + 10
+        newer = cli(*other, "plan", "lib")
+        assert newer["repositories"][0]["to"] == "1.9.11", newer
+        # The status can show the last step a moment before the name is free.
+        while True:
+            ran = subprocess.run([EXE, "--json", *other, "run", newer["id"]], cwd=HOME, env=ENV,
+                                 capture_output=True, text=True, timeout=60)
+            if "busy" not in ran.stdout or time.monotonic() > until:
+                break
+            time.sleep(.1)
+        assert json.loads(ran.stdout).get("ok"), (ran.stdout, ran.stderr)
+        busy(stuck, "slow", plan_id, *other)
+        busy(plan_id, "slow", plan_id)
+    finally:
+        for name in names:
+            resume_tool(name)
+        out, err = proc.communicate(timeout=60)
+    assert proc.returncode == 0, (out, err)
+
+
 def brew_race():
     programs()
     pause_points()

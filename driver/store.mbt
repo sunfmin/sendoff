@@ -84,13 +84,13 @@ async fn saved_batch(
     guard load(store, id) is Some(snapshot) else { return unknown_plan() }
     let held = match reserve(snapshot) {
       Err(refusal) => return refusal
-      Ok(file) => file
+      Ok(held) => held
     }
-    defer held.close()
+    defer held.file.close()
     // A previous run may have finished between reading the immutable plan
     // and obtaining its names. Only trust progress read after admission.
     guard load(store, id) is Some(batch) else { return unknown_plan() }
-    return execute(store, batch)
+    return execute(store, batch, held)
   }
   guard load(store, id) is Some(batch) else { return unknown_plan() }
   batch.report(run~, preview~, changed=false)

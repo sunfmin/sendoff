@@ -198,7 +198,11 @@ async fn void_plan(batch : @release.Batch, jobs : FixedArray[Job]) -> Unit {
 }
 
 ///|
-async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
+async fn execute(
+  store : @db.Store,
+  batch : @release.Batch,
+  held : Reservation,
+) -> @release.Answer {
   let entries = batch.plan.repositories
   let gates = @async.Mutex::Mutex()
   let jobs : FixedArray[Job] = entries.mapi((index, entry) => {
@@ -259,6 +263,12 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
           }
         }
         job.run()
+        // Done is also a release whose `after` step was given up.
+        if job.progress().state == "done" {
+          held.finish(job.entry.repo) catch {
+            _ => ()
+          }
+        }
       })
       tasks.push(task)
     }

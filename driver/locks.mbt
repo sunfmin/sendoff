@@ -11,14 +11,15 @@ fn lock_dir() -> String raise {
 ///|
 /// Match names even on case-insensitive checkouts. Keep the spelling of
 /// the released tool for Busy. None means shared use by an external need.
-fn reservations(plan : @release.Plan) -> Map[String, String?] {
+/// A finished tool that an unfinished one needs is thereby in shared use.
+fn reservations(unfinished : Array[@release.Entry]) -> Map[String, String?] {
   let names = Map([])
-  for entry in plan.repositories {
+  for entry in unfinished {
     for need in entry.config.needs {
       names[need.to_lower()] = None
     }
   }
-  for entry in plan.repositories {
+  for entry in unfinished {
     names[entry.repo.to_lower()] = Some(entry.repo)
   }
   names
@@ -30,16 +31,47 @@ async fn open_lock(path : String) -> @fs.File {
 }
 
 ///|
+/// The names a run holds. The file is locked until the run ends.
+priv struct Reservation {
+  file : @fs.File
+  size : Int32
+  unfinished : Array[@release.Entry]
+}
+
+///|
+/// Give up what only this finished tool still held. The names only shrink,
+/// and spaces cover the rest of the old text. A failure leaves them held
+/// until the run ends.
+async fn Reservation::finish(self : Reservation, repo : String) -> Unit {
+  self.unfinished.retain(entry => entry.repo != repo)
+  let admission = open_lock("\{lock_dir()}/start")
+  defer admission.close()
+  while !admission.try_lock(Exclusive) {
+    @async.sleep(20)
+  }
+  let text = ToJson::to_json(reservations(self.unfinished)).stringify()
+  self.file.at(0).write(@utf8.encode(text.pad_end(self.size, ' ')))
+}
+
+///|
 /// Compare and reserve the entire set under one short lock. The kernel lock
 /// on each plan's file is the sole evidence that its names are still held.
 /// Only the next admission removes unlocked files, even after a SIGKILL.
-async fn reserve(batch : @release.Batch) -> Result[@fs.File, @release.Answer] {
+async fn reserve(
+  batch : @release.Batch,
+) -> Result[Reservation, @release.Answer] {
   let dir = lock_dir()
   @fs.mkdir(dir, permission=0o700, recursive=true, allow_existing=true)
   let admission = open_lock("\{dir}/start")
   defer admission.close()
   admission.lock(Exclusive)
-  let wanted = reservations(batch.plan)
+  let unfinished = []
+  for i, entry in batch.plan.repositories {
+    if !batch.progress[i].finished() {
+      unfinished.push(entry)
+    }
+  }
+  let wanted = reservations(unfinished)
   for name in @fs.readdir(dir) {
     guard name.strip_suffix(".active") is Some(holder) else { continue }
     let path = "\{dir}/\{name}"
@@ -67,6 +99,10 @@ async fn reserve(batch : @release.Batch) -> Result[@fs.File, @release.Answer] {
       )
     }
   }
+  // A run of this plan whose last tool is just finished holds no name.
+  guard @fs.exists("\{dir}/\{batch.id}.active") == false else {
+    return Err(@release.refuse(Busy, "plan \{batch.id} is still running"))
+  }
   guard @release.name_ok(batch.id) else { raise Problem("invalid plan id") }
   let file = @fs.open(
     "\{dir}/\{batch.id}.active",
@@ -75,7 +111,8 @@ async fn reserve(batch : @release.Batch) -> Result[@fs.File, @release.Answer] {
     permission=0o600,
   )
   errdefer file.close()
-  file.text.write_json(ToJson::to_json(wanted))
+  let text = ToJson::to_json(wanted).stringify()
+  file.text.write(text)
   file.lock(Exclusive)
-  Ok(file)
+  Ok({ file, size: text.length(), unfinished, })
 }

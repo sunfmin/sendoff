@@ -84,7 +84,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Run only when the owner asks. Independent repositories release in parallel within one plan and across separate invocations. Results stay in plan order. Progress lines on stderr name the repository and can interleave.
           #|
-          #|Before release work, `run` reserves the plan's tool names across stores under the same home directory. If two plans release the same tool, or one releases a tool the other needs, the second gets `busy` with the tool and holding plan id. Check `sendoff status <id>` in that plan's store and retry when it finishes. An older sendoff running in this store blocks the whole run and cannot identify its plan. Locks end when the process exits.
+          #|Before release work, `run` reserves the plan's tool names across stores under the same home directory. If two plans release the same tool, or one releases a tool the other needs, the second gets `busy` with the tool and holding plan id. Check `sendoff status <id>` in that plan's store and retry when it finishes. An older sendoff running in this store blocks the whole run and cannot identify its plan. A tool's name is free once it is finished: released, installed, checked and its `after` step done or given up. While an unfinished tool of the same run needs it, other plans can use it but not release it. All other names stay held until the process exits.
           #|
           #|Completed releases are skipped except for an owed `after` step. A changed checkout or origin before tagging voids the untagged work. Resume the same id for tags it already owns and plan again for the rest. `run` rechecks public versions before the version commit, build, tag push and publication.
           #|

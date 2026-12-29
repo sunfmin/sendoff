@@ -417,8 +417,8 @@ check = ["test busy names the repository and plan before changes and a kill free
 [[promise]]
 name = "reservation-lifetime"
 source = "docs/adr/0004-parallel-releases.md:9"
-says = "A kernel lock on the plan file keeps the reservations alive until exit. The next admission discards unlocked files. Hold a shared lock on `<db>.run.lock` throughout."
-check = ["test busy names the repository and plan before changes and a kill frees it even with a live child"]
+says = "A kernel lock on the plan file keeps the reservations alive until exit. A finished tool gives up its name early, and stays in shared use while an unfinished tool of the run needs it. The next admission discards unlocked files. Hold a shared lock on `<db>.run.lock` throughout."
+check = ["test a finished tool is free for other plans once its dependents in the run are finished too","test busy names the repository and plan before changes and a kill frees it even with a live child"]
 
 [[promise]]
 name = "tag-recovery"

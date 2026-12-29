@@ -42,3 +42,8 @@ async test "jobs waiting on the tap share one read of its runs" {
 async test "a rate limit holds the whole batch once, off every job's clock, and never reads as unknown" {
   scenario("allowance")
 }
+
+///|
+async test "a finished tool is free for other plans once its dependents in the run are finished too" {
+  scenario("give_up")
+}
