@@ -22,16 +22,12 @@ fn escape(text : String) -> String {
 /// screen, and a job there loads once, never also in the login session.
 pub fn Agent::plist(self : Agent) -> String {
   let program = self.program
-    .iter()
     .map(word => "    <string>\{escape(word)}</string>\n")
-    .collect()
     .join("")
   let env = self.env
-    .iter()
     .map(pair => {
       "    <key>\{escape(pair.0)}</key><string>\{escape(pair.1)}</string>\n"
     })
-    .collect()
     .join("")
   let log = escape(self.log)
   (

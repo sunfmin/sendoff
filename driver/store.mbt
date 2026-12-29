@@ -1,12 +1,13 @@
 ///|
 /// Serialise comparison with insertion. Repeating a plan is a read until
 /// its attempt ends in failure or is void. A fresh confirmation then has
-/// its own id and can never inherit the previous attempt's tag.
+/// its own id and can never inherit the previous attempt's tag. Answers the
+/// id, empty for a new plan in a dry run, and whether the store changed.
 fn save(
   store : @db.Store,
   draft : @release.Plan,
   dry_run : Bool,
-) -> @release.Answer raise {
+) -> (String, Bool) raise {
   let snapshot = ToJson::to_json(draft)
   let (id, changed) = store.write(dry_run~, tx => {
     let old = tx.query(
@@ -29,7 +30,7 @@ fn save(
     tx.change(kind="plan", id~, from=None, to=Some(snapshot))
     id
   })
-  draft.preview(if dry_run && changed { "" } else { id }, changed)
+  (if dry_run && changed { "" } else { id }, changed)
 }
 
 ///|

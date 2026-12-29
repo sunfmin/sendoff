@@ -61,25 +61,22 @@ pub async fn handle(
         let draft = plan(root, [repo, ..also])
         let store = @db.open(db, migrations=@core.migrations)
         defer store.close()
-        return save(store, draft, dry_run)
+        let (id, changed) = save(store, draft, dry_run)
+        return draft.preview(id, changed)
       }
       Status(id~) => return saved_batch(db, id, false, true)
       Run(id~, dry_run~) => return saved_batch(db, Some(id), true, dry_run)
       Check(dir~, tag~) => return check(dir.unwrap_or("."), tag)
       Nightly(Run(root~, dry_run~)) => return nightly(db, root, dry_run)
-      Nightly(On(at~, root~, dry_run~)) => {
-        guard @policy.time(at) is Some(at) else {
-          return @release.answer(
-            ToJson::to_json(
-              @core.Answer::usage(
-                "--at takes a time HH:MM on a 24-hour clock",
-                command="nightly",
-              ),
-            ),
-          )
+      Nightly(On(at~, root~, dry_run~)) =>
+        match @policy.time(at) {
+          Some(at) => return nightly_on(db, at, root, dry_run)
+          None =>
+            @core.Answer::usage(
+              "--at takes a time HH:MM on a 24-hour clock",
+              command="nightly",
+            )
         }
-        return nightly_on(db, at, root, dry_run)
-      }
       Nightly(Off(dry_run~)) => return nightly_off(dry_run)
       Nightly(Status) => return nightly_status(db)
     }

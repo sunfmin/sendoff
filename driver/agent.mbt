@@ -11,6 +11,7 @@ priv struct Launchd {
   label : String
   file : String
   domain : String
+  logs : String
 }
 
 ///|
@@ -25,6 +26,7 @@ async fn launchd() -> Launchd {
     label,
     file: "\{home}/Library/LaunchAgents/\{label}.plist",
     domain: "user/\{user}",
+    logs: "\{home}/Library/Logs/\{@core.binary}",
   }
 }
 
@@ -74,6 +76,44 @@ async fn Launchd::unload(self : Launchd) -> @release.Answer? {
   }
   self.call(["bootout", "\{self.domain}/\{self.label}"])
   None
+}
+
+///|
+/// Make `text` the loaded agent, or with an empty one leave none.
+async fn Launchd::settle(
+  self : Launchd,
+  text : String,
+  dry_run : Bool,
+  fields : Map[String, Json],
+) -> @release.Answer {
+  let before = self.written()
+  let changed = before != text || (self.loaded() is Some(_)) != (text != "")
+  fields["changed"] = Json::boolean(changed)
+  fields["file"] = Json::string(self.file)
+  if changed {
+    let undo = match @release.scheduled(before) {
+      Some(at) => "on --at \{at.text()}"
+      None => if text == "" { "on" } else { "off" }
+    }
+    fields["undo"] = Json::array([Json::string("sendoff nightly \{undo}")])
+  }
+  if changed && !dry_run {
+    if self.unload() is Some(refusal) {
+      return refusal
+    }
+    if text != "" {
+      for dir in [self.logs, "\{self.home}/Library/LaunchAgents"] {
+        @fs.mkdir(dir, recursive=true, allow_existing=true)
+      }
+      let next = self.file + ".new"
+      @fs.write_text(next, text)
+      @fs.rename(next, self.file)
+      self.call(["bootstrap", self.domain, self.file])
+    } else if before != "" {
+      @fs.remove(self.file)
+    }
+  }
+  @release.answer(Json::object(fields))
 }
 
 ///|
@@ -149,11 +189,8 @@ async fn signed_in(home : String, env : Map[String, String]) -> Bool {
 /// agent runs each later version too.
 async fn this_command() -> String {
   let name = @env.args()[0]
-  if name.has_prefix("/") {
-    return name
-  }
   if name.contains("/") {
-    return "\{@env.current_dir().unwrap_or("")}/\{name}"
+    return absolute(name)
   }
   guard found(name, @env.get_env_var("PATH").unwrap_or("")) is Some(path) else {
     raise Problem("cannot find \{name} on PATH")
@@ -189,7 +226,6 @@ async fn nightly_on(
       "gh is not signed in without this shell's variables, run gh auth login",
     )
   }
-  let logs = "\{agent.home}/Library/Logs/\{@core.binary}"
   let program = [this_command(), "--db", absolute(db), "nightly", "run"]
   if root is Some(_) {
     program.append(["--root", open_root(root)])
@@ -199,67 +235,18 @@ async fn nightly_on(
     program: FixedArray::from_array(program),
     env: FixedArray::from_iter(env.iter()),
     at,
-    log: "\{logs}/nightly.log",
+    log: "\{agent.logs}/nightly.log",
   }.plist()
-  let before = agent.written()
-  let changed = before != text || agent.loaded() is None
-  let fields : Map[String, Json] = {
-    "changed": Json::boolean(changed),
-    "at": Json::string(at.text()),
-    "file": Json::string(agent.file),
-  }
-  if changed {
-    let old = @release.scheduled(before)
-    fields["undo"] = Json::array([
-      Json::string(
-        match old {
-          Some(old) => "sendoff nightly on --at \{old.text()}"
-          None => "sendoff nightly off"
-        },
-      ),
-    ])
-  }
+  let fields : Map[String, Json] = { "at": Json::string(at.text()) }
   if dry_run {
     fields["agent"] = Json::string(text)
-  } else if changed {
-    if agent.unload() is Some(refusal) {
-      return refusal
-    }
-    for dir in [logs, "\{agent.home}/Library/LaunchAgents"] {
-      @fs.mkdir(dir, recursive=true, allow_existing=true)
-    }
-    let next = agent.file + ".new"
-    @fs.write_text(next, text)
-    @fs.rename(next, agent.file)
-    agent.call(["bootstrap", agent.domain, agent.file])
   }
-  @release.answer(Json::object(fields))
+  agent.settle(text, dry_run, fields)
 }
 
 ///|
 async fn nightly_off(dry_run : Bool) -> @release.Answer {
-  let agent = launchd()
-  let before = agent.written()
-  let changed = before != "" || agent.loaded() is Some(_)
-  let fields : Map[String, Json] = {
-    "changed": Json::boolean(changed),
-    "file": Json::string(agent.file),
-  }
-  if changed {
-    let at = @release.scheduled(before).map(at => " --at \{at.text()}")
-    fields["undo"] = Json::array([
-      Json::string("sendoff nightly on" + at.unwrap_or("")),
-    ])
-    if !dry_run {
-      if agent.unload() is Some(refusal) {
-        return refusal
-      }
-      if before != "" {
-        @fs.remove(agent.file)
-      }
-    }
-  }
-  @release.answer(Json::object(fields))
+  launchd().settle("", dry_run, Map([]))
 }
 
 ///|

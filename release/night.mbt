@@ -20,7 +20,7 @@ pub(all) struct Night {
 
 ///|
 /// Whether running this plan again can still do something for the tool.
-fn Progress::pending(self : Progress) -> Bool {
+pub fn Progress::pending(self : Progress) -> Bool {
   !self.finished() &&
   !(self.state is ("refused" | "void")) &&
   self.step != "retired"

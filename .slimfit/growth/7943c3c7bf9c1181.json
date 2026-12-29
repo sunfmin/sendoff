@@ -1,0 +1,10 @@
+{
+  "tree": "868bab97174f6dfb35d1ed691de87cb36101d7cf+af6f47c504683c0e",
+  "lines": 804,
+  "serves": "The owner, 2026-12-29: release every tool with new commits each night (ADR 0005)",
+  "considered": "A launchd plist that calls plan and run from a shell script instead of a command (it would need its own list of tools and could not say why a tool was left out); a second release path for the night (it reuses inspect, order, save, saved_batch and execute instead); keeping each tool's result in the night's record (it is read from the plans' progress)",
+  "reviewer": "122",
+  "author": "120",
+  "cut": "filter_map in begun and night_batches, shares + [share] in take_up, merge_in_place in last_night; save returns (id, changed) so handle builds the preview and Watch::work drops its JSON round trip; invalid --at through the common answer conversion; absolute reused in this_command, on and off share change, undo and unload; map and join the plist arrays directly; Progress::pending public and reused in the batch task guard",
+  "answer": "Made every cut, none declined. on and off now share Launchd::settle. What a night does is unchanged: its 8 scenarios pass again"
+}

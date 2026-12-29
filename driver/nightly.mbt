@@ -37,13 +37,7 @@ fn begun(store : @db.Store) -> Array[@release.Batch] raise {
     )
     .map(row => row.text(0))
   })
-  let batches = []
-  for id in ids {
-    if load(store, Some(id)) is Some(batch) {
-      batches.push(batch)
-    }
-  }
-  batches
+  ids.filter_map(id => load(store, Some(id)))
 }
 
 ///|
@@ -105,9 +99,7 @@ fn Watch::finish(self : Watch, fault : String) -> Unit raise {
 /// Record what the night takes up before running it, so a killed night
 /// still says which plans it was in.
 fn Watch::take_up(self : Watch, share : @release.Share) -> Unit raise {
-  let shares = self.night.shares.iter().collect()
-  shares.push(share)
-  self.record({ ..self.night, shares: FixedArray::from_array(shares), })
+  self.record({ ..self.night, shares: self.night.shares + [share], })
 }
 
 ///|
@@ -143,10 +135,7 @@ async fn Watch::work(
   if plan.repositories.is_empty() {
     return None
   }
-  let saved = save(self.store, plan, false)
-  guard ToJson::to_json(saved) is { "id": String(id), .. } else {
-    raise Problem("the night's plan was not saved")
-  }
+  let (id, _) = save(self.store, plan, false)
   let share : @release.Share = {
     plan: id,
     repos: plan.repositories.map(e => e.repo),
@@ -164,13 +153,7 @@ fn night_batches(
   store : @db.Store,
   night : @release.Night,
 ) -> Array[@release.Batch] raise {
-  let batches = []
-  for share in night.shares {
-    if load(store, Some(share.plan)) is Some(batch) {
-      batches.push(batch)
-    }
-  }
-  batches
+  night.shares[:].filter_map(share => load(store, Some(share.plan)))
 }
 
 ///|
@@ -276,9 +259,8 @@ fn last_night(
   if fault != "" {
     fields["fault"] = Json::string(fault)
   }
-  let batches = night_batches(store, night)
-  for key, value in night.report(batches, preview=false) {
-    fields[key] = value
-  }
+  fields.merge_in_place(
+    night.report(night_batches(store, night), preview=false),
+  )
   fields
 }

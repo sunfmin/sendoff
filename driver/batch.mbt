@@ -241,10 +241,7 @@ async fn execute(store : @db.Store, batch : @release.Batch) -> @release.Answer {
     for i, job in jobs {
       let task = group.spawn(async fn() {
         let p = job.progress()
-        if p.state is ("refused" | "void") ||
-          p.finished() ||
-          p.step == "retired" ||
-          unavailable[i] {
+        if !p.pending() || unavailable[i] {
           return
         }
         for j, other in jobs {
