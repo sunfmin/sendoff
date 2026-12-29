@@ -1,6 +1,6 @@
 ---
 name: sendoff
-description: Use when the owner asks to release command-line tools or how the nightly release went: it plans versions and order, then tags, publishes and installs them.
+description: Use when the owner asks to release command-line tools or how the nightly release went: it plans versions, then tags, publishes and installs them.
 ---
 
 # sendoff
