@@ -30,7 +30,7 @@ if action == "list":
 elif action == "--prefix":
     if os.getenv("SHARED_TAP"):
         import time
-        (home / (name + ".prefix")).write_text(str(time.monotonic()))
+        (home / (name + ".prefix")).write_text(str(time.clock_gettime(time.CLOCK_MONOTONIC)))
     print(home)
 elif action in ("install", "upgrade"):
     assert installed.exists() == (action == "upgrade")

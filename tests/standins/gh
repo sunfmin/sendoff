@@ -145,7 +145,7 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
                displayTitle=name + " " + tag, status="queued", conclusion="")
     if shared:
         run["databaseId"] += 100 * shared.index(name)
-        run["dispatched"] = time.monotonic()
+        run["dispatched"] = time.clock_gettime(time.CLOCK_MONOTONIC)
     if mode == "rejected":
         print("gh: private output (HTTP 422)", file=sys.stderr)
         sys.exit(1)
@@ -172,7 +172,7 @@ elif args[:2] == ["run", "view"]:
     assert args[2] == str(data["runs"][-1]["databaseId"])
     run = data["runs"][-1]
     if shared:
-        run["viewed"] = time.monotonic()
+        run["viewed"] = time.clock_gettime(time.CLOCK_MONOTONIC)
     if run["status"] != "completed":
         if mode == "flaky":
             fail_read("view")
