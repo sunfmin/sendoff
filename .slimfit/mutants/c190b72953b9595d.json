@@ -1,0 +1,52 @@
+{
+  "tree": "60d0386fa19aeaf7c28a4299ed18467efa34204c+d1fba762150c532c",
+  "picker": "ae3f19253d03606fa",
+  "author": "ab30612c569462611",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "driver/publish.mbt:125:23: replace == with != in Job::find_run [m-974f3d30c319f8fb]",
+        "why": "after a rejected dispatch, a shared list begun before it decides that no run started, so a release GitHub did accept is reported failed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/workflow.mbt:149:24: replace || with && in Job::observe [m-3c30b88ce2c0825c]",
+        "why": "a red source build can pass for a missing runner, and the release is dispatched a second time.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/cleanup.mbt:51:33: replace && with || in Job::failure_facts [m-ce220aa83f967533]",
+        "why": "an untitled run no longer protects the tag, so the tag of a release that may be publishing is removed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/publish.mbt:153:12: replace unnamed with false in Job::find_run [m-7687b7fb7c3c10d2]",
+        "why": "an untitled run is taken as absent, and the owner is told to dispatch again.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/install.mbt:110:25: replace - with + in Job::refresh_tap [m-e12f50f3152a6bbd]",
+        "why": "sendoff gives up after one brew update, and a published tool stays uninstalled.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "driver/batch.mbt:269:12: replace job.progress().state == \"done\" with true in execute [m-ac2be72026bb2699]",
+        "why": "a failed tool loses its name while its workflow can still publish, so another plan can release it.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "driver/locks.mbt:45:46: replace != with == in Reservation::finish [m-465e544c0aa6a9f2]",
+        "why": "finishing one tool gives up the names of the unfinished ones.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 425
+}

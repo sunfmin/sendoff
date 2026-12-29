@@ -1,0 +1,10 @@
+{
+  "tree": "60d0386fa19aeaf7c28a4299ed18467efa34204c+d1fba762150c532c",
+  "lines": 343,
+  "serves": "The coordinator's requests of 2026-12-29: spend and wait out GitHub's rate limit safely (ADR 0006), follow untitled runs by id, install only once Homebrew offers the version, give up a finished tool's name early",
+  "considered": "Reused read_gh, run_named and the reservation files: one process-wide allowance inside read_gh instead of a wait in each caller, and one shared list of the tap's runs instead of a second reader",
+  "reviewer": "aecffab033a2fa9eb",
+  "author": "ab30612c569462611",
+  "cut": "1: one guard and one pause for the untitled and absent branches of find_run; 2: utc builds Time directly; 3: drop Reservation.size and restore write_json in reserve; 4: after a failed shared read, age.map(_ => 0) in read_gh; 5: one private rows for runs and run in release/github.mbt",
+  "answer": "1, 2, 3 and 5 made as named; 4 replaced by deleting the retry-age lines, because age 0 would make every job read for itself during an outage; the safety fixes F1, F2 and F3 of the same review added lines back"
+}
