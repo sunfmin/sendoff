@@ -172,7 +172,6 @@ async fn read_gh(
   } else {
     seconds()
   }
-  let mut age = shared
   let mut held = 0L
   let mut attempt = 0
   while true {
@@ -187,7 +186,7 @@ async fn read_gh(
     }
     let left = remaining(start, executing~)
     let timeout = if left == 0 || left > 30 { 30 } else { left }
-    let answer = match age {
+    let answer = match shared {
       Some(age) => github.list(dir, args, timeout, age)
       None => github.ask(dir, args, timeout)
     }
@@ -213,9 +212,6 @@ async fn read_gh(
       j.pause("retrying gh \{args[0]} \{args[1]}", left, 5)
     } else {
       @async.sleep(interval("RELEASE_POLL", 5) * 1000)
-    }
-    if age is Some(old) && old > 0 {
-      age = Some(interval("RELEASE_POLL", 5))
     }
   }
   raise Problem(
@@ -448,7 +444,9 @@ async fn check_public_version(
 }
 
 ///|
+/// Evidence for one decision. `until` says which rate limit came before it.
 priv struct Publication {
+  until : Int64
   tap : @release.Runs
   source : @release.Runs
   formula : String
@@ -461,6 +459,7 @@ async fn Job::publication(
   self : Job,
   before_tag~ : Bool = false,
 ) -> Publication {
+  let until = github.until
   let formula = if before_tag {
     check_public_version(self.dir, self.entry)
   } else {
@@ -471,7 +470,11 @@ async fn Job::publication(
   let body = release_body(self.dir, self.entry, source=false, job=self)
   let source_release = release_body(self.dir, self.entry, source=true, job=self)
     is Some(_)
-  { tap, source, formula, body, source_release, }
+  // A wait for the reset can take hours, and the reads before it are as old.
+  if github.until != until {
+    return self.publication(before_tag~)
+  }
+  { until, tap, source, formula, body, source_release, }
 }
 
 ///|

@@ -701,6 +701,15 @@ def source_failure():
     assert len(calls(["gh", "workflow", "run"])) == 2
 
 
+def late_source():
+    programs()
+    # The source build fails after the first look at it. The end of the wait
+    # looks again and does not take it for a missing runner.
+    path, row, _ = trial("tool", "latesource", RELEASE_POLL="30", RELEASE_WAIT_LIMIT="2")
+    assert "source build failed" in row["reason"] and not tagged(path), row
+    assert len(calls(["gh", "workflow", "run"])) == 1
+
+
 def preexisting():
     programs()
     path = checkout("contest")
@@ -1162,7 +1171,7 @@ def allowance():
     # The wait came off the clock of every job whose reads it held up.
     assert max(times[-1] - times[0] for times in since.values()) >= 2, since
     # A reset too far away ends the run, which a later one takes up again.
-    (HOME / "reset").unlink()
+    (HOME / "limit").unlink()
     path, row, plan_id = trial("late", "success", RATE="9000", SHARED_TAP="late")
     assert row["state"] == "failed" and tagged(path), row
     assert row["reason"].startswith("rate limited until ") and " UTC" in row["reason"], row
@@ -1171,6 +1180,35 @@ def allowance():
     del ENV["RATE"]
     assert cli("run", plan_id)["ok"]
     assert len(calls(["gh", "workflow", "run"])) == 4
+
+
+def held_evidence():
+    programs()
+    # The run is started again while a read waits for the reset. Reads from
+    # before it must not let a second run start beside it.
+    ENV.update(RATE="2")
+    for name, at in (("during", "/releases/tags/"), ("before", "/git/matching-refs/")):
+        path, row, plan_id = trial(name, "retry", RATE_AT=at)
+        assert len(published(name)["runs"]) == 1 and tagged(path), row
+        (HOME / "limit").unlink()
+        ENV.update(MODE="success", RATE_AT="none")
+        assert cli("run", plan_id)["ok"]
+
+
+def refused_dispatch():
+    programs()
+    path, row, _ = trial("soon", "success", 0, RATE="2", RATE_AT="workflow")
+    assert len(calls(["gh", "workflow", "run"])) == 2 and len(published("soon")["runs"]) == 1, row
+    (HOME / "limit").unlink()
+    path, row, plan_id = trial("late", "success", RATE="9000")
+    assert tagged(path) and row["reason"].startswith("rate limited until "), row
+    # GitHub answers reads again and still refuses to dispatch.
+    (HOME / "limit").unlink()
+    ENV.update(RATE="1", RELEASE_RATE_LIMIT="0")
+    [row] = cli("run", plan_id, code=1)["repositories"]
+    assert tagged(path) and row["reason"].startswith("rate limited until "), row
+    del ENV["RATE"], ENV["RELEASE_RATE_LIMIT"]
+    assert cli("run", plan_id)["ok"] and len(published("late")["runs"]) == 1
 
 
 def busy(plan_id, repo, holder, *args):
@@ -1241,15 +1279,16 @@ def reservations():
 def give_up():
     programs()
     pause_points()
-    names = ("lib", "slow", "user")
-    ENV.update(SHARED_TAP="lib slow user guest", RELEASE_WAIT_LIMIT="90")
+    names = ("lib", "red", "slow", "user")
+    ENV.update(RED="red", SHARED_TAP="lib slow user guest", RELEASE_WAIT_LIMIT="90")
     lib = checkout("lib")
+    checkout("red")
     checkout("slow")
     checkout("user", 'needs = ["lib"]')
     checkout("guest", 'needs = ["lib"]')
     plan_id = cli("plan", *names)["id"]
     other = ("--db", str(HOME / "other.db"))
-    rival, stuck = (cli(*other, "plan", name)["id"] for name in ("lib", "slow"))
+    rival, stuck, failed = (cli(*other, "plan", name)["id"] for name in ("lib", "slow", "red"))
     guest = cli("plan", "guest")["id"]
     proc = start(plan_id, "dispatch")
     try:
@@ -1278,12 +1317,15 @@ def give_up():
             time.sleep(.1)
         assert json.loads(ran.stdout).get("ok"), (ran.stdout, ran.stderr)
         busy(stuck, "slow", plan_id, *other)
-        busy(plan_id, "slow", plan_id)
+        # What failed stays held until the run ends.
+        busy(failed, "red", plan_id, *other)
+        busy(plan_id, "", plan_id)
     finally:
         for name in names:
             resume_tool(name)
         out, err = proc.communicate(timeout=60)
-    assert proc.returncode == 0, (out, err)
+    states = [row["state"] for row in json.loads(out)["repositories"]]
+    assert states == ["done", "failed", "done", "done"], (out, err)
 
 
 def brew_race():
@@ -1503,9 +1545,14 @@ def rejected():
     path, row, plan_id = trial("rejected", "rejected", RELEASE_WAIT_LIMIT="0")
     assert not tagged(path) and row["reason"] == "GitHub rejected the release.yml dispatch", row
     assert not cli("run", plan_id, code=1)["changed"]
-    accepted, row, _ = trial("accepted", "accepted", 0)
+    # With real intervals a list from before the dispatch is still at hand.
+    accepted, row, _ = trial("accepted", "accepted", 0, RELEASE_POLL="30", RELEASE_WAIT_LIMIT="2")
     assert tagged(accepted) and row["run"] == "9000000001"
-    assert len(calls(["gh", "workflow", "run"])) == 2
+    # The last look before removing the tag is as fresh. It finds a run
+    # that nobody can yet tell is not this release's.
+    hidden, row, _ = trial("hidden", "hidden")
+    assert tagged(hidden) and "cannot be excluded" in row["reason"], row
+    assert len(calls(["gh", "workflow", "run"])) == 3
     assert not calls(["gh", "run", "cancel"])
     assert "private output" not in str(cli("db", "export"))
 
@@ -1522,6 +1569,12 @@ def unnamed():
     assert "workflow run" not in row["reason"] and plan_id in row["reason"], row
     assert cli("run", plan_id, code=1)["repositories"][0] == row
     data = published("lost")
+    # Another run got this title first. Ours may still be the untitled one.
+    twin = dict(data["runs"][0], databaseId=9000000000, displayTitle="lost v1.9.10",
+                status="completed", conclusion="failure")
+    (HOME / "lost.json").write_text(json.dumps(dict(data, runs=[twin, *data["runs"]])))
+    [row] = cli("run", plan_id, code=1)["repositories"]
+    assert tagged(path) and row["run"] == "" and "has not named" in row["reason"], row
     data["runs"][0]["displayTitle"] = "lost v1.9.10"
     (HOME / "lost.json").write_text(json.dumps(data))
     ENV["MODE"] = "success"

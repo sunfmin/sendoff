@@ -356,3 +356,18 @@ async test "a run GitHub has not named is known by the dispatch reply, or awaite
 async test "installing waits until Homebrew itself offers the new version" {
   scenario("tap_lag")
 }
+
+///|
+async test "a source build that fails later still ends the wait without a second dispatch" {
+  scenario("late_source")
+}
+
+///|
+async test "evidence from before a rate limit never starts a second run" {
+  scenario("held_evidence")
+}
+
+///|
+async test "a dispatch the rate limit refused is sent again after the reset and keeps its tag" {
+  scenario("refused_dispatch")
+}

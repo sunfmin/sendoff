@@ -96,15 +96,19 @@ pub fn after(id : String, other : String) -> Bool {
 }
 
 ///|
+fn rows(text : String) -> Array[Json]? {
+  match
+    (@json.parse(text, preserve_number_repr=true) catch { _ => Json::null() }) {
+    Array(list) => Some(list)
+    _ => None
+  }
+}
+
+///|
 /// A tool's runs are those with its title and the one GitHub said it
 /// `dispatched`, whose title can come many minutes later.
 pub fn runs(text : String, title : String, dispatched~ : String = "") -> Runs? {
-  guard (@json.parse(text, preserve_number_repr=true) catch {
-      _ => return None
-    })
-    is Array(list) else {
-    return None
-  }
+  guard rows(text) is Some(list) else { return None }
   let mut newest = ""
   let mut unnamed = ""
   let mut active = false
@@ -149,13 +153,8 @@ pub fn runs(text : String, title : String, dispatched~ : String = "") -> Runs? {
 ///|
 /// One run's row in a list, whatever its title.
 pub fn run(text : String, id : String) -> Json? {
-  guard (@json.parse(text, preserve_number_repr=true) catch {
-      _ => return None
-    })
-    is Array(list) else {
-    return None
-  }
-  list
+  rows(text)
+  .unwrap_or([])
   .iter()
   .find_first(row => {
     row is { "databaseId": Number(_, repr=Some(found)), .. } && found == id

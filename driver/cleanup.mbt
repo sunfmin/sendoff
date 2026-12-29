@@ -36,7 +36,9 @@ async fn Job::remove_tag(self : Job) -> Unit {
 /// Failure is positive evidence. Neither a missing run nor an error
 /// observing a run allows a retry or deletion. A post-tag source archive
 /// can independently make this version public.
-async fn Job::failure_facts(self : Job) -> (@policy.Evidence, Bool) {
+async fn Job::failure_facts(
+  self : Job,
+) -> (@policy.Evidence, Bool, Publication) {
   let e = self.entry
   let p = self.progress()
   let seen = self.publication()
@@ -57,7 +59,7 @@ async fn Job::failure_facts(self : Job) -> (@policy.Evidence, Bool) {
       tag.object == p.tag_object &&
       tag.commit == p.commit,
   )
-  (facts, failed)
+  (facts, failed, seen)
 }
 
 ///|
@@ -67,7 +69,7 @@ async fn Job::retire(self : Job) -> Unit {
   let p = self.progress()
   let tree = self.validate()
   if tree.origin.tag(self.entry.target) is Some(_) {
-    let (facts, failed) = self.failure_facts()
+    let (facts, failed, _) = self.failure_facts()
     guard facts.may_remove(failed~) else {
       raise Problem("a publication or run may exist, leaving the tag alone")
     }
@@ -84,10 +86,12 @@ async fn Job::failed(
   shortage~ : Bool,
 ) -> Unit {
   let p = self.progress()
-  let (facts, failed) = self.failure_facts()
+  let (facts, failed, seen) = self.failure_facts()
   if facts.retry(p.attempts, shortage~, failed~) {
     self.say("\{reason}, trying once more")
-    self.dispatch(work, p.run)
+    if !self.dispatch(work, seen) {
+      self.failed(work, reason, shortage~)
+    }
     return
   }
   guard facts.may_remove(failed~) else {

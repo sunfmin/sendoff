@@ -35,12 +35,18 @@ async fn Job::run_script(
 }
 
 ///|
-async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
+/// False when a rate limit came between the evidence and the request. No
+/// request was accepted then, and the caller has to look again.
+async fn Job::dispatch(self : Job, work : String, seen : Publication) -> Bool {
   let e = self.entry
   let p = self.progress()
   let attempt = p.attempts + 1
   let step = if e.config.publish == "self" { "publish" } else { "dispatch" }
+  let before = seen.tap.newest
   self.require_new_version(tagged=true)
+  if github.until != seen.until {
+    return false
+  }
   self.say("\{step} attempt \{attempt}")
   self.record({
     ..p,
@@ -64,6 +70,15 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
       invoke(self.dir, "gh", args, stderr=Collect)
     })
     if ran is Some(reply) &&
+      reply.exit_code != 0 &&
+      @release.rate_limited(reply.stderr_text()) {
+      // GitHub answered with a refusal, so unlike a lost reply this request
+      // started nothing.
+      self.record(p)
+      github.refused(self.dir)
+      self.require_patience()
+      return false
+    } else if ran is Some(reply) &&
       reply.exit_code == 0 &&
       e.dispatched(reply.stdout_text()) is Some(run) &&
       @release.after(run, before) {
@@ -76,6 +91,20 @@ async fn Job::dispatch(self : Job, work : String, before : String) -> Unit {
     } else if !(ran is Some(reply) && reply.exit_code == 0) {
       self.say("dispatch reply lost, looking for its run")
     }
+  }
+  true
+}
+
+///|
+/// GitHub can answer reads and still refuse to dispatch. All refusals of one
+/// run together may take no longer than one read may wait.
+fn Job::require_patience(self : Job) -> Unit raise Limited {
+  if self.refused.val == 0 {
+    self.refused.val = seconds()
+  }
+  let elapsed = seconds() - self.refused.val
+  guard interval("RELEASE_RATE_LIMIT", @policy.RATE_SECONDS, elapsed~) > 0 else {
+    raise Limited(github.limited())
   }
 }
 
@@ -93,11 +122,8 @@ async fn Job::find_run(self : Job, work : String) -> String {
     if p.run != "" {
       return p.run
     }
-    let age = if p.step == "rejected" || remaining(p.since) == 0 {
-      0
-    } else {
-      SHARED_SECONDS
-    }
+    let last = p.step == "rejected" || remaining(p.since) == 0
+    let age = if last { 0 } else { SHARED_SECONDS }
     let runs = self.runs(source=false, age~) catch {
       // Nothing was seen, so nothing says that a second dispatch is safe.
       Problem(why) =>
@@ -108,12 +134,13 @@ async fn Job::find_run(self : Job, work : String) -> String {
     }
     // A rate limit during that read has moved `since`.
     let p = self.progress()
-    if @release.after(runs.newest, p.before) {
+    // An untitled run can be this release, whatever other run has the title.
+    let unnamed = @release.after(runs.unnamed, p.before)
+    if !unnamed && @release.after(runs.newest, p.before) {
       self.record({ ..p, run: runs.newest, step: "workflow", })
       return runs.newest
     }
-    let unnamed = @release.after(runs.unnamed, p.before)
-    if p.step == "rejected" && !unnamed {
+    if !unnamed && p.step == "rejected" {
       self.failed(
         work,
         "GitHub rejected the release.yml dispatch",
@@ -121,26 +148,21 @@ async fn Job::find_run(self : Job, work : String) -> String {
       )
     }
     let left = remaining(p.since)
-    if unnamed {
-      // It can be this release. A second dispatch would then publish twice.
-      guard left > 0 || age > 0 else {
-        raise Problem(
-          "GitHub has not named run \{runs.unnamed} of release.yml yet, which may be this release. Do not dispatch it again, resume later with sendoff run \{self.batch.id}",
-        )
-      }
-      self.pause(
-        "waiting for GitHub to name run \{runs.unnamed} of release.yml",
-        left,
-        15,
-      )
-      continue
-    }
-    guard left > 0 || age > 0 else {
+    guard left > 0 || !last else {
       raise Problem(
-        self.recovery("no new release.yml run visible, keeping tag"),
+        if unnamed {
+          "GitHub has not named run \{runs.unnamed} of release.yml yet, which may be this release. Do not dispatch it again, resume later with sendoff run \{self.batch.id}"
+        } else {
+          self.recovery("no new release.yml run visible, keeping tag")
+        },
       )
     }
-    self.pause("waiting for release.yml to appear", left, 5)
+    let awaited = if unnamed {
+      "GitHub to name run \{runs.unnamed} of release.yml"
+    } else {
+      "release.yml to appear"
+    }
+    self.pause("waiting for \{awaited}", left, 15)
   } nobreak {
     raise Problem("no release.yml run found")
   }
@@ -195,7 +217,7 @@ async fn Job::publish(self : Job, work : String) -> Unit {
   @fs.write_text(file, notes, permission=0o600)
   match
     facts.next(issued=p.attempts != 0, publisher=e.config.publish == "self") {
-    Publish => self.dispatch(work, seen.tap.newest)
+    Publish => if !self.dispatch(work, seen) { return self.publish(work) }
     Hold => raise Problem("publication already exists, cannot republish")
     Observe | Verify => ()
   }

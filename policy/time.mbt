@@ -55,8 +55,6 @@ pub fn Time::text(self : Time) -> String {
 /// The first full minute from an epoch second on, named with its zone.
 pub fn utc(epoch : Int64) -> String {
   let minute = ((epoch + 59) / 60 % 1440).to_int()
-  match clock(minute / 60, minute % 60) {
-    Some(time) => time.text() + " UTC"
-    None => "an unknown time"
-  }
+  let time : Time = { hour: minute / 60, minute: minute % 60, }
+  time.text() + " UTC"
 }

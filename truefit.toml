@@ -533,10 +533,22 @@ check = ["test a rate limit holds the whole batch once, off every job's clock, a
 name = "shared-list-decides-nothing"
 source = "docs/adr/0006-one-allowance-of-github-calls.md:6"
 says = "A shared list never decides."
-check = ["test jobs waiting on the tap share one read of its runs","test only queued or in-progress unstarted jobs indicate runner starvation at timeout"]
+check = ["test jobs waiting on the tap share one read of its runs","test an explicit dispatch rejection frees the unpublished tag only after checking for a late run"]
 
 [[promise]]
 name = "rate-limit-holds-all"
 source = "docs/adr/0006-one-allowance-of-github-calls.md:7"
 says = "A rate limit refusal holds every read until the reset that the headers of a refused read name."
 check = ["test a rate limit holds the whole batch once, off every job's clock, and never reads as unknown","test a rate limit refusal is told from other refusals and names its reset"]
+
+[[promise]]
+name = "evidence-after-the-wait"
+source = "docs/adr/0006-one-allowance-of-github-calls.md:9"
+says = "The evidence for one decision is all read after the last such wait."
+check = ["test evidence from before a rate limit never starts a second run"]
+
+[[promise]]
+name = "refused-dispatch"
+source = "docs/adr/0006-one-allowance-of-github-calls.md:9"
+says = "A dispatch refused by the limit started nothing, so it is sent again on new evidence."
+check = ["test a dispatch the rate limit refused is sent again after the reset and keeps its tag"]

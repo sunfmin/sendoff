@@ -6,6 +6,7 @@ priv struct Job {
   entry : @release.Entry
   dir : String
   index : Int32
+  refused : Ref[Int64]
 }
 
 ///|
@@ -211,6 +212,7 @@ async fn execute(
     gates,
     entry,
     index,
+    refused: Ref(0),
     dir: "\{batch.plan.root}/\{entry.repo}",
   })
   let before = batch.progress.copy()

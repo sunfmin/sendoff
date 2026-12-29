@@ -65,23 +65,35 @@ def fail_read(key):
 
 def refuse_over_limit():
     """What GitHub answered on 2026-12-29 with the hour's calls used up. Here
-    it starts once this tool has a run and ends RATE seconds after a reply
-    that shows the headers."""
-    reset = home / "reset"
-    if not data["runs"] or (reset.exists() and time.time() >= int(reset.read_text())):
-        return
+    it starts once this tool has a run, or at the first call RATE_AT names,
+    and ends RATE seconds after a reply that shows the headers. A path in
+    RATE_AT waits for a finished run, which is started again meanwhile."""
+    limit, at = home / "limit", os.getenv("RATE_AT", "")
+    if limit.exists():
+        until = limit.read_text()
+        if until and time.time() >= int(until):
+            return
+    else:
+        begins = args[0] == at or (data["runs"] and (not at or (
+            at in args[1] and data["runs"][-1]["status"] == "completed")))
+        if not begins:
+            return
+        limit.touch()
     text = ("API rate limit exceeded for user ID 1014. If you reach out to GitHub Support for help, "
             "please include the request ID E117:26A6A6 and timestamp 2026-12-29 04:27:37 UTC.")
     if args[0] == "api":
         if "--include" in args:
-            if not reset.exists():
-                reset.write_text(str(int(time.time()) + int(os.environ["RATE"])))
+            if not limit.read_text():
+                limit.write_text(str(int(time.time()) + int(os.environ["RATE"])))
+                if at and data["runs"]:
+                    data["runs"][-1].update(status="in_progress", conclusion="", again=True)
+                    save()
             print("HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Limit: 5000\r\nX-Ratelimit-Remaining: 0\r\n"
-                  f"X-Ratelimit-Reset: {reset.read_text()}\r\nX-Ratelimit-Used: 5000\r\n\r")
+                  f"X-Ratelimit-Reset: {limit.read_text()}\r\nX-Ratelimit-Used: 5000\r\n\r")
         print(json.dumps(dict(message=text, status="403")))
         print(f"gh: {text} (HTTP 403)", file=sys.stderr)
     else:
-        lead = "failed to get run: " if args[1] == "view" else ""
+        lead = {"view": "failed to get run: ", "run": "could not create workflow dispatch event: "}.get(args[1], "")
         print(f"{lead}HTTP 403: {text} (https://api.github.com/repos/{tap}/actions)", file=sys.stderr)
     sys.exit(1)
 
@@ -133,6 +145,8 @@ def publish(tag):
 def advance():
     """GitHub has moved on since the last look at this tool's newest run."""
     run = data["runs"][-1]
+    if run.get("again") and mode == "retry":
+        return
     if shared:
         run["viewed"] = time.clock_gettime(time.CLOCK_MONOTONIC)
     if run["status"] != "completed":
@@ -166,13 +180,13 @@ def advance():
             run["status"] = "in_progress"
         elif mode in ("pending", "approval"):
             run["status"] = "waiting" if mode == "approval" else "pending"
-        elif mode not in ("queued", "nameless", "unnamed", "cancelerror", "sourcebuild"):
+        elif mode not in ("queued", "nameless", "unnamed", "hidden", "latesource", "cancelerror", "sourcebuild"):
             run.update(status="completed", conclusion="success")
             publish(run["displayTitle"].split()[1])
         save()
 
 
-if os.getenv("RATE") and args[0] in ("run", "api"):
+if os.getenv("RATE") and args[0] in ("run", "api", "workflow"):
     refuse_over_limit()
 if args[:2] == ["repo", "view"]:
     assert args[2:] == ["--json", "nameWithOwner,isPrivate,defaultBranchRef"]
@@ -187,11 +201,14 @@ elif args[:2] == ["run", "list"]:
         assert args[args.index("-R") + 1] == f"tools/{name}"
         archive_runs = data.get("source_runs", [])
         source = os.getenv("SOURCE", "")
-        if (mode in ("sourcebuild", "ongoing") or source) and data["runs"]:
+        if mode == "latesource" and data["runs"]:
+            data["looks"] = data.get("looks", 0) + 1
+            save()
+        if (mode in ("sourcebuild", "ongoing") or source or data.get("looks", 0) > 1) and data["runs"]:
             archive_runs.append(dict(databaseId=10000000010,
                                      displayTitle="release " + args[args.index("--branch") + 1],
                                      status="queued" if mode == "ongoing" or source == "active" else "completed",
-                                     conclusion="failure" if mode == "sourcebuild" else "success"))
+                                     conclusion="failure" if mode in ("sourcebuild", "latesource") else "success"))
         print(json.dumps(archive_runs))
     else:
         assert args[args.index("-R") + 1] == tap
@@ -209,6 +226,12 @@ elif args[:2] == ["run", "list"]:
                 newest["listed"] = True
                 save()
             runs.extend(data["runs"])
+        if mode == "hidden" and runs:
+            # A new run can be missing from the first list after it.
+            data["list"] = data.get("list", 0) + 1
+            save()
+            if data["list"] == 1:
+                runs = []
         if mode == "flaky" and len(runs) == 2:
             fail_read("list")
             if data["list"] == 2:
@@ -222,7 +245,7 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
         data["platform"] = "arm64"
     # GitHub names a run only once it has processed it.
     run = dict(databaseId=9000000001 + len(data["runs"]), workflowName="release",
-               displayTitle="release" if mode in ("nameless", "unnamed") else name + " " + tag,
+               displayTitle="release" if mode in ("nameless", "unnamed", "hidden") else name + " " + tag,
                status="queued", conclusion="", listed=False)
     if shared:
         run["databaseId"] += 100 * shared.index(name)
@@ -236,7 +259,7 @@ elif args[:3] == ["workflow", "run", "release.yml"]:
     data["runs"].append(run)
     save()
     stop_at("dispatch")
-    if mode == "accepted":
+    if mode in ("accepted", "hidden"):
         print("gh: private output (HTTP 422)", file=sys.stderr)
         sys.exit(1)
     if mode in ("flaky", "unnamed"):

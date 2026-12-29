@@ -34,7 +34,6 @@ async fn open_lock(path : String) -> @fs.File {
 /// The names a run holds. The file is locked until the run ends.
 priv struct Reservation {
   file : @fs.File
-  size : Int32
   unfinished : Array[@release.Entry]
 }
 
@@ -50,7 +49,9 @@ async fn Reservation::finish(self : Reservation, repo : String) -> Unit {
     @async.sleep(20)
   }
   let text = ToJson::to_json(reservations(self.unfinished)).stringify()
-  self.file.at(0).write(@utf8.encode(text.pad_end(self.size, ' ')))
+  self.file
+  .at(0)
+  .write(@utf8.encode(text.pad_end(self.file.size().to_int(), ' ')))
 }
 
 ///|
@@ -111,8 +112,7 @@ async fn reserve(
     permission=0o600,
   )
   errdefer file.close()
-  let text = ToJson::to_json(wanted).stringify()
-  file.text.write(text)
+  file.text.write_json(ToJson::to_json(wanted))
   file.lock(Exclusive)
-  Ok({ file, size: text.length(), unfinished, })
+  Ok({ file, unfinished, })
 }
