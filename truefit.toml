@@ -516,3 +516,27 @@ name = "daytime-request"
 source = "docs/adr/0005-a-release-every-night.md:5"
 says = "During the day ADR 0001 still holds, and an agent releases only when the owner asks."
 check = ["test help reserves confirmation for the owner and gives the release contract"]
+
+[[promise]]
+name = "shared-list"
+source = "docs/adr/0006-one-allowance-of-github-calls.md:5"
+says = "Jobs waiting on the tap share one list of its runs."
+check = ["test jobs waiting on the tap share one read of its runs"]
+
+[[promise]]
+name = "rate-limit"
+source = "docs/adr/0006-one-allowance-of-github-calls.md:8"
+says = "That time counts against neither the runner nor the execution limit. If the reset is too far away, the job stops with that time, keeps its tag and can be resumed."
+check = ["test a rate limit holds the whole batch once, off every job's clock, and never reads as unknown"]
+
+[[promise]]
+name = "shared-list-decides-nothing"
+source = "docs/adr/0006-one-allowance-of-github-calls.md:6"
+says = "A shared list never decides."
+check = ["test jobs waiting on the tap share one read of its runs","test only queued or in-progress unstarted jobs indicate runner starvation at timeout"]
+
+[[promise]]
+name = "rate-limit-holds-all"
+source = "docs/adr/0006-one-allowance-of-github-calls.md:7"
+says = "A rate limit refusal holds every read until the reset that the headers of a refused read name."
+check = ["test a rate limit holds the whole batch once, off every job's clock, and never reads as unknown","test a rate limit refusal is told from other refusals and names its reset"]

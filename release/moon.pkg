@@ -3,6 +3,7 @@ import {
   "sendoff/help",
   "sendoff/policy",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 proof_enabled = true

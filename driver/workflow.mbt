@@ -15,7 +15,23 @@ async fn Job::view_run(self : Job, id : String) -> Workflow {
     "--json",
     "status,conclusion",
   ])
-  match @json.parse(text) {
+  workflow(@json.parse(text))
+}
+
+///|
+/// The run as the shared list of the tap last showed it. The list holds the
+/// newest hundred, so an older run is asked for by itself.
+async fn Job::watch_run(self : Job, id : String) -> Workflow {
+  let list = self.list_runs(source=false, age=SHARED_SECONDS)
+  match @release.run(list, id) {
+    Some(row) => workflow(row)
+    None => self.view_run(id)
+  }
+}
+
+///|
+fn workflow(run : Json) -> Workflow raise Problem {
+  match run {
     { "status": String("completed"), "conclusion": String(result), .. } if result !=
       "" => Finished(result)
     { "status": String(status), .. } if status
@@ -33,6 +49,7 @@ async fn Job::jobs(self : Job, id : String) -> @policy.Jobs? {
     "--jq",
     "{total_count,jobs:[.jobs[]|{runner_id,conclusion,steps:(.steps|if type == \"array\" then map({}) else null end)}]}",
   ]) catch {
+    Limited(why) => raise Limited(why)
     _ => return None
   }
   @release.jobs(text)
@@ -114,18 +131,44 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
   let url = "https://github.com/\{tap}/actions/runs/\{id}"
   let inspect = "gh run view \{id} -R \{tap} --log-failed"
   self.say("waiting for \{url}")
+  let mut status = ""
+  let mut asked = 0L
   while true {
+    // Watch the shared list. Ask for this run itself before giving up on it.
     let p = self.progress()
-    let mut state = self.view_run(id)
+    let deciding = p.step == "cancelling" ||
+      remaining(p.since, executing=p.step == "executing") == 0
+    let mut state = if deciding {
+      self.view_run(id)
+    } else {
+      self.watch_run(id)
+    }
     if state is Finished("success") {
       return None
     }
-    let source = self.source_failure()
-    if state is Active(status) {
+    let ask = deciding ||
+      !(state is Active(now) && now == status) ||
+      interval("RELEASE_POLL", OWN_SECONDS, elapsed=seconds() - asked) == 0
+    let source = if ask && !(p.step == "executing" && state is Active(_)) {
+      asked = seconds()
+      self.source_failure()
+    } else {
+      None
+    }
+    if source is Some(_) && !deciding {
+      state = self.view_run(id)
+      if state is Finished("success") {
+        return None
+      }
+    }
+    if state is Active(now) {
+      status = now
+      // A rate limit during these reads has moved `since`.
+      let p = self.progress()
       let executing = p.step == "executing"
       let left = remaining(p.since, executing~)
       if executing {
-        guard left > 0 else {
+        guard left > 0 || !deciding else {
           raise Problem(
             "run \{id} may still be executing, keeping tag, inspect \{url}",
           )
@@ -133,8 +176,10 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
         self.pause("run \{id} executing, waiting for \{url}", left, 15)
         continue
       }
-      let wait = p.step != "cancelling" && source is None && left > 0
-      let reported = if wait && status != "in_progress" {
+      let wait = p.step != "cancelling" &&
+        source is None &&
+        (left > 0 || !deciding)
+      let reported = if wait && (status != "in_progress" || !ask) {
         None
       } else {
         self.jobs(id)
@@ -171,10 +216,10 @@ async fn Job::observe(self : Job, id : String) -> (String, Bool)? {
       Finished("success") => return None
       Finished(conclusion) => {
         if @release.formula_matches(
-            tap_formula(self.dir, self.entry),
+            tap_formula(self.dir, self.entry, job=self),
             self.entry.target,
           ) &&
-          release_body(self.dir, self.entry, source=false) is Some(_) {
+          release_body(self.dir, self.entry, source=false, job=self) is Some(_) {
           let warning = "tap run \{id} ended with \{conclusion} after publication, check the atomgit mirror with \{inspect}"
           self.record({ ..self.progress(), warning: Some(warning), })
           self.say("warning: \{warning}")

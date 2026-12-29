@@ -82,15 +82,22 @@ fn Job::recovery(self : Job, why : String) -> String {
 
 ///|
 async fn Job::find_run(self : Job, work : String) -> String {
-  let p = self.progress()
-  if p.run != "" {
-    return p.run
-  }
   while true {
-    let runs = self.runs(source=false) catch {
+    let p = self.progress()
+    if p.run != "" {
+      return p.run
+    }
+    let age = if p.step == "rejected" || remaining(p.since) == 0 {
+      0
+    } else {
+      SHARED_SECONDS
+    }
+    let runs = self.runs(source=false, age~) catch {
       Problem(why) => raise Problem(self.recovery(why))
       error => raise error
     }
+    // A rate limit during that read has moved `since`.
+    let p = self.progress()
     if @release.after(runs.newest, p.before) {
       self.record({ ..p, run: runs.newest, step: "workflow", })
       return runs.newest
@@ -103,7 +110,7 @@ async fn Job::find_run(self : Job, work : String) -> String {
       )
     }
     let left = remaining(p.since)
-    guard left > 0 else {
+    guard left > 0 || age > 0 else {
       raise Problem(
         self.recovery("no new release.yml run visible, keeping tag"),
       )
@@ -126,22 +133,21 @@ async fn Job::wait_run(self : Job, work : String) -> Unit {
 ///|
 async fn Job::await_formula(self : Job) -> Unit {
   let e = self.entry
-  let start = self.progress().since
   while true {
-    let formula = tap_formula(self.dir, e)
+    let formula = tap_formula(self.dir, e, job=self)
     if @release.formula_matches(formula, e.target) {
       return
     }
     guard !@release.protects(formula, e.target) else {
       raise Problem("tap formula changed, leaving the published version alone")
     }
-    let left = remaining(start)
+    let left = remaining(self.progress().since)
     guard left > 0 else {
       raise Problem(
         "publisher may still be running, keeping tag until the formula appears",
       )
     }
-    self.pause("waiting for \{e.formula()} from the publisher", left, 15)
+    self.pause("waiting for \{e.formula()} from the publisher", left, 60)
   }
 }
 
@@ -183,7 +189,7 @@ async fn Job::publish(self : Job, work : String) -> Unit {
   if self.progress().attempts > 0 &&
     self.progress().step is ("workflow" | "executing" | "notes" | "cancelling") &&
     self.progress().run != "" {
-    let body = release_body(self.dir, e, source=false)
+    let body = release_body(self.dir, e, source=false, job=self)
     guard body is Some(body) else {
       raise Problem("workflow ended without a public release")
     }

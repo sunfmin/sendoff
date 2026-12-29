@@ -8,6 +8,11 @@ pub const EXECUTION_SECONDS : Int32 = 3600
 pub const AFTER_SECONDS : Int32 = 300
 
 ///|
+/// GitHub's allowance comes back within an hour. Two let another program
+/// use it up once more.
+pub const RATE_SECONDS : Int32 = 7200
+
+///|
 /// Two independent pieces of evidence protect a version. A run can have
 /// made it public before the formula lands. A dispatch can have succeeded
 /// before the first run appears (including when its reply was lost).

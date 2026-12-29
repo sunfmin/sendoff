@@ -32,3 +32,13 @@ async test "a changed checkout cannot strand concurrent tags or delete the succe
 async test "sibling tasks serialize their Homebrew calls in the same process" {
   scenario("batch_brew")
 }
+
+///|
+async test "jobs waiting on the tap share one read of its runs" {
+  scenario("watching")
+}
+
+///|
+async test "a rate limit holds the whole batch once, off every job's clock, and never reads as unknown" {
+  scenario("allowance")
+}

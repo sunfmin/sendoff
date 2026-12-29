@@ -65,3 +65,42 @@ test "missing job fields and unfinished conclusions do not prove a release faile
     @release.jobs(zero.replace_all(old="\"failure\"", new="{}")) is None,
   )
 }
+
+///|
+test "a rate limit refusal is told from other refusals and names its reset" {
+  let refusal = "failed to get run: HTTP 403: API rate limit exceeded for user ID 1014. If you reach out to GitHub Support for help, please include the request ID E117 (https://api.github.com/repos/tools/homebrew-tap/actions/runs/7)"
+  assert_true(@release.rate_limited(refusal))
+  assert_true(
+    @release.rate_limited(
+      "gh: You have exceeded a secondary rate limit (HTTP 429)",
+    ),
+  )
+  for
+    other in [
+      "gh: Resource not accessible (HTTP 403)", "gh: Not Found (HTTP 404)", "API rate limit exceeded",
+      "",
+    ] {
+    assert_false(@release.rate_limited(other))
+  }
+  let headers = "HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: 1798518639\r\n"
+  assert_eq(@release.resume_at(headers + "\r\n{}", 1798518457), 1798518640)
+  assert_eq(@release.resume_at(headers, 1798518640), 1798518700)
+  assert_eq(
+    @release.resume_at(headers.replace(old=": 0", new=": 9"), 1798518457),
+    1798518517,
+  )
+  assert_eq(@release.resume_at(headers + "Retry-After: 90\r\n", 100), 190)
+  assert_eq(@release.resume_at("\r\n\r\nRetry-After: 90", 100), 160)
+}
+
+///|
+test "a run is found in the shared list by its exact 64 bit id" {
+  let list =
+    #|[{"databaseId":9007199254740993,"status":"queued"},{"databaseId":9007199254740992,"status":"completed"}]
+  assert_true(
+    @release.run(list, "9007199254740992")
+    is Some({ "status": String("completed"), .. }),
+  )
+  assert_true(@release.run(list, "7") is None)
+  assert_true(@release.run("{}", "7") is None)
+}

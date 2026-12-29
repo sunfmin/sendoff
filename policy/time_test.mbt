@@ -11,3 +11,10 @@ test "a nightly time is HH:MM on a 24-hour clock" {
     assert_eq(@policy.time(bad), None, msg=bad)
   }
 }
+
+///|
+test "a reset is named by the first full minute after it" {
+  assert_eq(@policy.utc(1798518639), "04:31 UTC")
+  assert_eq(@policy.utc(1798518660), "04:31 UTC")
+  assert_eq(@policy.utc(1798502399), "00:00 UTC")
+}

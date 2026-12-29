@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A batch of 22 tools once used them up, because every waiting job asked for itself every 15 seconds.",
+  "source": "docs/adr/0006-one-allowance-of-github-calls.md:3",
+  "why": "What happened before, not a promise"
+}

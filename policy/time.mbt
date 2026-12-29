@@ -50,3 +50,13 @@ pub fn Time::text(self : Time) -> String {
   let two = (n : Int32) => if n < 10 { "0\{n}" } else { "\{n}" }
   "\{two(self.hour)}:\{two(self.minute)}"
 }
+
+///|
+/// The first full minute from an epoch second on, named with its zone.
+pub fn utc(epoch : Int64) -> String {
+  let minute = ((epoch + 59) / 60 % 1440).to_int()
+  match clock(minute / 60, minute % 60) {
+    Some(time) => time.text() + " UTC"
+    None => "an unknown time"
+  }
+}

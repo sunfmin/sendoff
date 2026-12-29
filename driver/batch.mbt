@@ -282,6 +282,7 @@ async fn Job::run(self : Job) -> Unit {
     error => {
       let why = match error {
         Problem(why) => why
+        Limited(why) => "\{why}, then resume with sendoff run \{self.batch.id}"
         _ => "cannot finish this step, check the host and retry"
       }
       let reason = self.recover_stamp(why)

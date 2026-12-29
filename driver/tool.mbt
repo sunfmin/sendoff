@@ -6,6 +6,13 @@ priv suberror Problem {
 }
 
 ///|
+/// GitHub answers no reads before the time this names. Nothing is wrong
+/// with the release, and nothing about it is known either.
+priv suberror Limited {
+  Limited(String)
+}
+
+///|
 async fn invoke(
   dir : String,
   command : String,

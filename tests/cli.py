@@ -658,7 +658,7 @@ def observe():
     path, row, _ = trial("newest", "flaky", 0, RELEASE_WAIT_LIMIT="30")
     assert tagged(path) and row["run"] == "9000000002", row
     assert len(calls(["gh", "workflow", "run"])) == 1
-    assert len(calls(["gh", "run", "view"])) >= 2
+    assert published("newest")["view"] >= 2
     path, row, plan_id = trial("maybe", "absent", RELEASE_WAIT_LIMIT="0")
     assert tagged(path) and "no new" in row["reason"], row
     assert cli("run", plan_id, code=1)["repositories"][0]["run"] == ""
@@ -696,7 +696,7 @@ def source_failure():
     (HOME / "healthy.json").write_text(json.dumps(old))
     path, row, _ = trial("healthy", "starting", 0)
     assert tagged(path) and row["state"] == "done", row
-    assert len(calls(["gh", "run", "view"])) == 4
+    assert len(calls(["gh", "run", "view"])) == 2
     assert len(calls(["gh", "run", "cancel"])) == 1
     assert len(calls(["gh", "workflow", "run"])) == 2
 
@@ -834,10 +834,12 @@ def restart():
     ENV.update(RELEASE_WAIT_LIMIT="180")
     saved = cli("plan", "tool")
     plan_id = saved["id"]
+    # Only a run at the end of its wait is asked for by itself.
     for point, step in [("version", "version"), ("gate", "gate"), ("build", "build"),
                         ("tagged", "tag"), ("dispatch", "dispatch"), ("workflow", "workflow"),
                         ("public", "workflow"), ("notes", "notes"), ("download", "verify"),
                         ("install", "brew install"), ("version-check", "checking --version")]:
+        ENV["RELEASE_WAIT_LIMIT"] = "0" if point in ("workflow", "public") else "180"
         interrupt(plan_id, point, step, signal.SIGTERM if point == "workflow" else signal.SIGKILL)
     result = cli("run", plan_id)
     assert result["ok"] and result["repositories"][0]["state"] == "done"
@@ -1123,6 +1125,51 @@ def parallel_restart():
     assert git(remote(other), "rev-parse", "v1.9.10") == oid
     assert len(calls(["gh", "workflow", "run"])) == 2
     assert not cli("run", plan_id, code=1)["changed"]
+
+
+def watching():
+    programs()
+    names = ("one", "two", "three", "four")
+    for name in names:
+        checkout(name)
+    ENV.update(SHARED_TAP=" ".join(names), MODE="approval", RELEASE_POLL="1", RELEASE_WAIT_LIMIT="4")
+    rows = cli("run", cli("plan", *names)["id"], code=1)["repositories"]
+    assert all("still waiting at timeout" in row["reason"] for row in rows), rows
+    # Each run is asked for by itself to end the wait and after its cancellation.
+    assert len(calls(["gh", "run", "view"])) == 2 * len(names)
+    lists = [a for a in calls(["gh", "run", "list"]) if "--workflow" in a]
+    certain = 4 * len(names)  # before the tag, the dispatch, the cancellation and the removal
+    assert len(lists) <= certain + 2 * 4, len(lists)
+
+
+def allowance():
+    programs()
+    names = ("one", "two", "three")
+    for name in names:
+        checkout(name)
+    ENV.update(SHARED_TAP=" ".join(names), RATE="3", RELEASE_WAIT_LIMIT="60")
+    plan_id = cli("plan", *names)["id"]
+    ran = subprocess.run([EXE, "--json", "run", plan_id], cwd=HOME, env=ENV,
+                         capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, (ran.stdout, ran.stderr)
+    assert ran.stderr.count("rate limited until") == 1 and "retrying" not in ran.stderr, ran.stderr
+    assert len(calls(["gh", "api", "--include"])) == 1
+    since = {}
+    for change in cli("changes")["changes"]:
+        if change["kind"] == "progress" and change["to"]["since"]:
+            since.setdefault(change["id"].split("/")[1], []).append(int(change["to"]["since"]))
+    # The wait came off the clock of every job whose reads it held up.
+    assert max(times[-1] - times[0] for times in since.values()) >= 2, since
+    # A reset too far away ends the run, which a later one takes up again.
+    (HOME / "reset").unlink()
+    path, row, plan_id = trial("late", "success", RATE="9000", SHARED_TAP="late")
+    assert row["state"] == "failed" and tagged(path), row
+    assert row["reason"].startswith("rate limited until ") and " UTC" in row["reason"], row
+    assert "unknown" not in row["reason"] and "workflow run" not in row["reason"], row
+    assert plan_id in row["reason"] and "private" not in row["reason"], row
+    del ENV["RATE"]
+    assert cli("run", plan_id)["ok"]
+    assert len(calls(["gh", "workflow", "run"])) == 4
 
 
 def busy(plan_id, repo, holder, *args):

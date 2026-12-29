@@ -273,7 +273,7 @@ async fn inspect(root : String, names : Array[String]) -> Array[@release.Entry] 
     }
     seen.push(name)
     let entry = inspect_entry(root, name, version) catch {
-      Problem(why) | Moved(why) => @release.refused(name, why)
+      Problem(why) | Moved(why) | Limited(why) => @release.refused(name, why)
       _ =>
         @release.refused(
           name, "cannot read the checkout, origin or its release contract",

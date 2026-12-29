@@ -96,6 +96,8 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Once a job starts, allow {const:execution} seconds for execution. At that limit, report the run and keep its tag. An executing run is never cancelled. `RELEASE_WAIT_LIMIT`, `RELEASE_EXECUTION_LIMIT` and `RELEASE_POLL` can shorten the queue wait, execution wait and poll interval in seconds.
           #|
+          #|If GitHub's rate limit refuses a read, the whole run waits until the reset GitHub names and says so once. That time counts against neither wait. A read is held at most {const:rate} seconds, which `RELEASE_RATE_LIMIT` can shorten. After that the reason is `rate limited until <time>`. Resume the same id after that time.
+          #|
           #|If a dispatch reply is lost, `sendoff` looks for the run. If none appears, the result shows the exact `gh workflow run` command. Only use it after confirming the request never started and nothing was published. Resume the same id to adopt the new run.
           #|
           #|Verify the tap's formula, archive, SHA-256, architecture and signature. Install through Homebrew, one tool at a time. Run `brew update` before `brew install` or `brew upgrade`. Check `--version` on this machine before releasing dependents. A failure blocks those dependents. The rest continue.
@@ -301,6 +303,7 @@ fn manual() -> @help.Help[Command] {
   .constant("wait", @policy.RUNNER_SECONDS)
   .constant("execution", @policy.EXECUTION_SECONDS)
   .constant("after", @policy.AFTER_SECONDS)
+  .constant("rate", @policy.RATE_SECONDS)
   .constant("failed", @release.FAILED)
   .constant("runner", @release.NO_RUNNER)
   .constant("universal", @release.defaults.archs)

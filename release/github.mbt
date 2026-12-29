@@ -135,6 +135,22 @@ pub fn runs(text : String, title : String) -> Runs? {
 }
 
 ///|
+/// One run's row in a list, whatever its title.
+pub fn run(text : String, id : String) -> Json? {
+  guard (@json.parse(text, preserve_number_repr=true) catch {
+      _ => return None
+    })
+    is Array(list) else {
+    return None
+  }
+  list
+  .iter()
+  .find_first(row => {
+    row is { "databaseId": Number(_, repr=Some(found)), .. } && found == id
+  })
+}
+
+///|
 fn decimal(text : String) -> Bool {
   for char in text {
     if char < '0' || char > '9' {
@@ -202,4 +218,42 @@ pub fn rejected(message : String) -> Bool {
     }
   }
   false
+}
+
+///|
+/// GitHub refuses a read this way without looking at what was asked.
+pub fn rate_limited(message : String) -> Bool {
+  (message.contains("HTTP 403") || message.contains("HTTP 429")) &&
+  (
+    message.contains("API rate limit exceeded") ||
+    message.contains("secondary rate limit")
+  )
+}
+
+///|
+/// When to ask again, from the headers `gh api --include` prints. A reply
+/// that names no later time gives GitHub's minimum of a minute.
+pub fn resume_at(reply : String, now : Int64) -> Int64 {
+  let headers : Map[String, Int64] = Map([])
+  for line in reply.split("\n") {
+    if line.trim().is_empty() {
+      break
+    }
+    if line.split_once(":") is Some((name, value)) &&
+      decimal(value.trim().to_owned()) {
+      headers[name.to_owned().to_lower()] = @string.parse_int64(value.trim()) catch {
+        _ => continue
+      }
+    }
+  }
+  if headers.get("retry-after") is Some(wait) && wait > 0 {
+    return now + wait
+  }
+  if headers.get("x-ratelimit-remaining") is Some(0) &&
+    headers.get("x-ratelimit-reset") is Some(reset) &&
+    reset >= now {
+    // The allowance returns in the course of the second GitHub names.
+    return reset + 1
+  }
+  now + 60
 }

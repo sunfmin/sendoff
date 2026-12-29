@@ -35,30 +35,162 @@ async fn Job::pause(
 }
 
 ///|
+/// Jobs that only wait share one list of the tap's runs this old at most.
+/// What GitHub must answer for each job alone is asked this rarely.
+const SHARED_SECONDS : Int32 = 30
+
+///|
+const OWN_SECONDS : Int32 = 300
+
+///|
+/// GitHub gives all of this user's programs one allowance of calls, so every
+/// read of this process goes through one place. It knows until when GitHub
+/// refuses to answer and keeps the last list of each tap's runs.
+priv struct GitHub {
+  refusals : @async.Mutex
+  mut until : Int64
+  lists : @async.Mutex
+  listed : Map[String, (Int64, @process.ProcessResult?)]
+}
+
+///|
+let github : GitHub = {
+  refusals: @async.Mutex(),
+  until: 0,
+  lists: @async.Mutex(),
+  listed: Map([]),
+}
+
+///|
+fn GitHub::refuses(self : GitHub) -> Bool {
+  self.until > seconds()
+}
+
+///|
+/// None is no answer. After a rate limit refusal `refuses` holds as well.
+async fn GitHub::ask(
+  self : GitHub,
+  dir : String,
+  args : Array[String],
+  timeout : Int32,
+) -> @process.ProcessResult? {
+  let ran = @async.with_timeout_opt(timeout * 1000, async fn() {
+    invoke(dir, "gh", args, stderr=Collect)
+  })
+  if ran is Some(reply) &&
+    reply.exit_code != 0 &&
+    @release.rate_limited(reply.stderr_text()) {
+    self.refused(dir)
+    return None
+  }
+  ran
+}
+
+///|
+/// gh prints no headers with a refusal, and `gh api rate_limit` can name
+/// another reset than the refusals do. Ask once for the headers of a
+/// real read, for all jobs refused together.
+async fn GitHub::refused(self : GitHub, dir : String) -> Unit {
+  self.refusals.acquire()
+  defer self.refusals.release()
+  if self.refuses() {
+    return
+  }
+  let reply = @async.with_timeout_opt(30000, async fn() {
+    invoke(dir, "gh", ["api", "--include", "repos/{owner}/{repo}"]).stdout_text()
+  })
+  self.until = @release.resume_at(reply.unwrap_or(""), seconds())
+  @stdio.stderr.text.write(
+    "\{self.limited()}, every read of GitHub waits until then\n",
+  ) catch {
+    _ => ()
+  }
+}
+
+///|
+fn GitHub::limited(self : GitHub) -> String {
+  "rate limited until \{@policy.utc(self.until)}"
+}
+
+///|
+/// Wait until GitHub answers again and return the seconds that took. The
+/// reads before it in this call have already spent `held` of the limit.
+async fn GitHub::hold(self : GitHub, held : Int64) -> Int64 {
+  let start = seconds()
+  let left = interval("RELEASE_RATE_LIMIT", @policy.RATE_SECONDS, elapsed=held)
+  guard self.until - start <= left.to_int64() else {
+    raise Limited(self.limited())
+  }
+  @async.sleep((self.until - start).to_int() * 1000)
+  seconds() - start
+}
+
+///|
+/// The same list for every job that asks within `age` seconds.
+async fn GitHub::list(
+  self : GitHub,
+  dir : String,
+  args : Array[String],
+  timeout : Int32,
+  age : Int32,
+) -> @process.ProcessResult? {
+  let oldest = @async.now() - age.to_int64() * 1000
+  self.lists.acquire()
+  defer self.lists.release()
+  if self.refuses() {
+    return None
+  }
+  let key = args.join(" ")
+  if self.listed.get(key) is Some((began, reply)) && began > oldest {
+    return reply
+  }
+  let began = @async.now()
+  let reply = self.ask(dir, args, timeout)
+  if !self.refuses() {
+    self.listed[key] = (began, reply)
+  }
+  reply
+}
+
+///|
 /// A failed gh call sometimes has a JSON response body on stdout. Only
 /// a definite HTTP 404 is absence. No other failure authorises a write.
+/// A rate limit is no failure of the call: wait it out, off the job's clock.
 async fn read_gh(
   dir : String,
   args : Array[String],
   job? : Job,
   missing~ : Bool = false,
+  shared? : Int32,
 ) -> String {
-  let p = job.map(j => j.progress())
-  let executing = p is Some({ step: "executing", .. })
-  let watching = executing || p is Some({ step: "dispatch" | "workflow", .. })
-  let start = if p is Some(progress) && progress.since > 0 && watching {
-    progress.since
+  let step = job.map_or("", j => j.progress().step)
+  let executing = step == "executing"
+  let polling = args[0] == "run" &&
+    (executing || step is ("dispatch" | "workflow"))
+  let mut start = if polling && job is Some(j) && j.progress().since > 0 {
+    j.progress().since
   } else {
     seconds()
   }
-  let polling = args[0] == "run" && watching
+  let mut age = shared
+  let mut held = 0L
   let mut attempt = 0
   while true {
+    if github.refuses() {
+      let waited = github.hold(held)
+      held += waited
+      start += waited
+      if job is Some(j) {
+        j.credit(waited)
+      }
+      continue
+    }
     let left = remaining(start, executing~)
     let timeout = if left == 0 || left > 30 { 30 } else { left }
-    let answer = @async.with_timeout_opt(timeout * 1000, async fn() {
-      invoke(dir, "gh", args, stderr=Collect)
-    })
+    let answer = match age {
+      Some(age) => github.list(dir, args, timeout, age)
+      None => github.ask(dir, args, timeout)
+    }
     if answer is Some(ran) {
       if ran.exit_code == 0 {
         if missing && ran.stdout_text().is_empty() {
@@ -69,6 +201,8 @@ async fn read_gh(
       if missing && ran.stderr_text().contains("(HTTP 404)") {
         return ""
       }
+    } else if github.refuses() {
+      continue
     }
     attempt += 1
     let left = remaining(start, executing~)
@@ -80,10 +214,22 @@ async fn read_gh(
     } else {
       @async.sleep(interval("RELEASE_POLL", 5) * 1000)
     }
+    if age is Some(old) && old > 0 {
+      age = Some(interval("RELEASE_POLL", 5))
+    }
   }
   raise Problem(
     "gh \{args[0]} \{args[1]} did not answer, publication is unknown",
   )
+}
+
+///|
+/// Time in which GitHub refused every read is not the runner's or the run's.
+fn Job::credit(self : Job, waited : Int64) -> Unit raise {
+  let p = self.progress()
+  if p.since > 0 {
+    self.record({ ..p, since: p.since + waited, })
+  }
 }
 
 ///|
@@ -92,18 +238,31 @@ async fn Job::read_gh(self : Job, args : Array[String]) -> String {
 }
 
 ///|
-async fn Job::runs(self : Job, source~ : Bool) -> @release.Runs {
+async fn Job::list_runs(self : Job, source~ : Bool, age~ : Int32 = 0) -> String {
   let e = self.entry
   let args = if source {
     ["-R", e.slug(), "--event", "push", "--branch", e.tag()]
   } else {
     ["-R", e.tap(), "--workflow", "release.yml", "--event", "workflow_dispatch"]
   }
-  let text = self.read_gh(
-    [
-      "run", "list", ..args, "--limit", "100", "--json", "databaseId,displayTitle,status,conclusion",
-    ],
-  )
+  let args = [
+    "run", "list", ..args, "--limit", "100", "--json", "databaseId,displayTitle,status,conclusion",
+  ]
+  // Only the tap's list is the same for every job.
+  let shared = if source { None } else { Some(interval("RELEASE_POLL", age)) }
+  read_gh(self.dir, args, job=self, shared?)
+}
+
+///|
+/// A list begun before this call is no evidence for a write. Only a job
+/// that would wait anyway may pass an `age`.
+async fn Job::runs(
+  self : Job,
+  source~ : Bool,
+  age~ : Int32 = 0,
+) -> @release.Runs {
+  let e = self.entry
+  let text = self.list_runs(source~, age~)
   let title = if source { "release " + e.tag() } else { e.title() }
   guard @release.runs(text, title) is Some(runs) else {
     raise Problem("cannot read workflow runs")
@@ -112,7 +271,7 @@ async fn Job::runs(self : Job, source~ : Bool) -> @release.Runs {
 }
 
 ///|
-async fn tap_formula(dir : String, e : @release.Entry) -> String {
+async fn tap_formula(dir : String, e : @release.Entry, job? : Job) -> String {
   read_gh(
     dir,
     [
@@ -121,6 +280,7 @@ async fn tap_formula(dir : String, e : @release.Entry) -> String {
       "-H",
       "Accept: application/vnd.github.raw",
     ],
+    job?,
     missing=true,
   )
 }
@@ -130,6 +290,7 @@ async fn release_body(
   dir : String,
   e : @release.Entry,
   source~ : Bool,
+  job? : Job,
 ) -> String? {
   let slug = if source { e.slug() } else { e.tap() }
   let tag = if source { e.tag() } else { e.release() }
@@ -141,6 +302,7 @@ async fn release_body(
       "--jq",
       "{draft,body,assets:[.assets[].name]}",
     ],
+    job?,
     missing=true,
   )
   if text == "" {
@@ -301,12 +463,12 @@ async fn Job::publication(
   let formula = if before_tag {
     check_public_version(self.dir, self.entry)
   } else {
-    tap_formula(self.dir, self.entry)
+    tap_formula(self.dir, self.entry, job=self)
   }
   let tap = self.runs(source=false)
   let source = self.runs(source=true)
-  let body = release_body(self.dir, self.entry, source=false)
-  let source_release = release_body(self.dir, self.entry, source=true)
+  let body = release_body(self.dir, self.entry, source=false, job=self)
+  let source_release = release_body(self.dir, self.entry, source=true, job=self)
     is Some(_)
   { tap, source, formula, body, source_release, }
 }
